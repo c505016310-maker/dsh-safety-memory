@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.2 — 2026-11-24
+
+- Adds a Plan-then-Code step to new-project startup: write an editable `PLAN.md` from the template, get it confirmed, then split it into `MEMO.md` / `RUNBOOK.md` / `PITFALLS.md` / `DECISIONS.md`.
+- The plan file is archived after the split and is **not** injected every turn, so the per-request prompt stays the same size.
+- Plan changes are user-driven: when you edit or replace `PLAN.md`, say so and the agent re-reads the file.
+- `PLAN.md` is a per-project document; it does not replace `MEMO.md`.
+
 ## 1.0.1 — 2026-11-23
 
 - Project memory is now a thin index: `MEMO.md` (target ≤ 40 lines / 2KB) plus on-demand `ENV.md` / `RUNBOOK.md` / `PITFALLS.md` / `DECISIONS.md` / `LOG.md`.
