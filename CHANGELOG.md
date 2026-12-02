@@ -1,6 +1,13 @@
 # Changelog
 
-## 1.0.2 — 2026-11-24
+## 1.0.3 — 2026-12-02
+
+- `MEMO.md` is now a state line plus a conditional routing table: a one-line project summary, a one-line status (stage / next step / blocker), and a "read which file when" table. It no longer carries a directory map or progress sections.
+- The directory map moved to `ENV.md`; progress details live in `LOG.md`; details are read on demand instead of every turn.
+- Templates, the memory workflow, the README and the injected continuation / wrap-up hints no longer reference "section 0" or "section 2".
+- Includes the unshipped 1.0.2 work: a Plan-then-Code startup step with an editable `PLAN.md` that is archived after the split and never injected.
+
+## 1.0.2 — 2026-11-24 (unreleased, folded into 1.0.3)
 
 - Adds a Plan-then-Code step to new-project startup: write an editable `PLAN.md` from the template, get it confirmed, then split it into `MEMO.md` / `RUNBOOK.md` / `PITFALLS.md` / `DECISIONS.md`.
 - The plan file is archived after the split and is **not** injected every turn, so the per-request prompt stays the same size.
