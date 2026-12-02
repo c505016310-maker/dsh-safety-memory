@@ -1,5 +1,9 @@
 # Changelog
 
+## 未发布 / Unreleased
+
+- Removed the duplicated "### 执行前自检" footer that `lib/index.js` appended to the injected rules; the injected text now comes solely from the editable `rules.md`.
+
 ## 1.0.3 — 2026-12-02
 
 - `MEMO.md` is now a state line plus a conditional routing table: a one-line project summary, a one-line status (stage / next step / blocker), and a "read which file when" table. It no longer carries a directory map or progress sections.
