@@ -19,6 +19,7 @@ DSH 插件。它在每个模型请求的系统提示词里注入两段内容：
 - **三种会话状态**：新项目（先问三个问题）、续接（已有 MEMO，先看顶部状态行）、执行（按记忆协议继续）。
 - **子代理隔离**：子代理只收到安全守则和一条「子代理」提示，不会去问用户三个问题或创建记忆文件。
 - **新会话判定持久化**：`.seen-sessions.json` 记录已见会话 id，插件重载/DSH 重启不会把老会话误判成新会话。
+- **记忆预算软提醒**：每回合只读检查 `MEMO.md`（默认 2 KiB / 40 行）与 `LOG.md`（默认 12 KiB / 200 行），超限时在注入文本末尾追加一段提醒，不写文件、不阻断操作；阈值可配。
 - **只读工作区**：插件只写 `$DSH_HOME/safety-memory/`；项目记忆文件由模型用 DSH 现有写工具创建，受当前 sandbox/approval 策略约束。
 
 ---
@@ -118,6 +119,10 @@ MEMO 超过 40 行或 2KB 时，收工清单要求把细节移出去，MEMO 只�
     autoReadFiles:
       - MEMO.md
     memoryReadMaxBytes: 49152
+    memoBudgetBytes: 2048
+    memoBudgetLines: 40
+    logBudgetBytes: 12288
+    logBudgetLines: 200
     ruleOrder: 20
     workflowOrder: 35
     maxBytes: 65536
@@ -141,6 +146,8 @@ MEMO 超过 40 行或 2KB 时，收工清单要求把细节移出去，MEMO 只�
 | `autoReadMemory` | `true` | 自动读取工作目录的 `MEMO.md` |
 | `autoReadFiles` | `["MEMO.md"]` | 要自动读取的文件；相对路径按工作目录解析 |
 | `memoryReadMaxBytes` | `49152` | 单个自动读取文件的上限 |
+| `memoBudgetBytes` / `memoBudgetLines` | `2048` / `40` | `MEMO.md` 预算；超限时注入软提醒 |
+| `logBudgetBytes` / `logBudgetLines` | `12288` / `200` | `LOG.md` 预算；超限时注入软提醒 |
 | `persistSeen` | `true` | 持久化已见会话 id |
 | `ruleOrder` / `workflowOrder` | `20` / `35` | 系统提示词中的排序 |
 | `maxBytes` | `65536` | 策略文件注入上限 |

@@ -3,6 +3,7 @@
 ## 未发布 / Unreleased
 
 - Removed the duplicated "### 执行前自检" footer that `lib/index.js` appended to the injected rules; the injected text now comes solely from the editable `rules.md`.
+- Added a soft memory-budget reminder: when `MEMO.md` exceeds 2 KiB / 40 lines or `LOG.md` exceeds 12 KiB / 200 lines, the injected protocol appends one reminder paragraph. It never rewrites memory files, and the thresholds are configurable.
 
 ## 1.0.3 — 2026-12-02
 

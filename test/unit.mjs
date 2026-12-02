@@ -86,6 +86,15 @@ assert.match(workflow, /自动读取的项目记忆/);
 assert.match(workflow, /# MEMO/);
 assert.match(workflow, /MEMO\.md ✅/);
 
+// Soft budget warning fires for an oversized MEMO and never rewrites it.
+const bigMemo = ['# MEMO', ...Array.from({ length: 45 }, (_, i) => `- 第 ${i + 1} 行 ${'x'.repeat(60)}`)].join('\n');
+fs.writeFileSync(path.join(project, 'MEMO.md'), bigMemo);
+const memoBefore = fs.readFileSync(path.join(project, 'MEMO.md'), 'utf8');
+workflow = sections[1].text(context);
+assert.match(workflow, /记忆预算提醒/, 'oversized MEMO gets a soft budget reminder');
+assert.match(workflow, /MEMO\.md：/, 'reminder names MEMO.md');
+assert.equal(fs.readFileSync(path.join(project, 'MEMO.md'), 'utf8'), memoBefore, 'budget reminder leaves MEMO.md untouched');
+
 // Editing the file is picked up on the next read (mtime cache invalidation).
 const rulesPath = path.join(dataDir, 'rules.md');
 const future = new Date(Date.now() + 5000);
