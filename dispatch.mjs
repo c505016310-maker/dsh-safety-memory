@@ -331,9 +331,13 @@ function check(options) {
 }
 
 const { command, options } = parseArgs(process.argv.slice(2));
-if (command === 'help' || command === undefined) {
+if (command === 'help' || command === '--help' || command === '-h') {
   usage();
-  process.exit(command === 'help' ? 0 : 2);
+  process.exit(0);
+}
+if (command === undefined) {
+  usage();
+  process.exit(2);
 }
 if (command === 'create') create(options);
 else if (command === 'list') list(options);
