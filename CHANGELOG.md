@@ -1,10 +1,11 @@
 # Changelog
 
-## 未发布 / Unreleased
+## 1.2.0 — 2026-12-03
 
 - Added `dispatch.mjs`: create/list/check for cross-workspace dispatch records. It validates `workspaces.json`, enforces one open writer per workspace, rejects absolute or `..` write scopes, and fails when the report lacks any of the four required sections. It never starts a subagent.
 - Added `defaults/DISPATCH.md` (P2 protocol: flow, report template, conflict and failure rules, rollback) and seed it once; `workspaces.json` is still never seeded.
 - Added `test/dispatch.mjs` and wired `pnpm test` to run both the injection unit tests and the dispatch CLI tests.
+- End-to-end verified: a subagent dispatched to workspace B wrote only its scoped file and a four-section report; workspace A had no diff and `dispatch check` exited 0.
 
 ## 1.1.0 — 2026-12-03
 

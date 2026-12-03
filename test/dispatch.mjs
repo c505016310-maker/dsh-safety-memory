@@ -55,6 +55,7 @@ assert.match(result.stderr, /already has an open dispatch/);
 // missing task/acceptance are usage errors
 assert.equal(run(['create', '--data-dir', dataDir, '--workspace', 'A', '--acceptance', 'x']).code, 2);
 assert.equal(run(['create', '--data-dir', dataDir, '--workspace', 'A', '--task', 'x']).code, 2);
+assert.equal(run(['create', '--data-dir', dataDir, '--workspace', 'B', '--task', 'x', '--acceptance', 'y', '--write-scope']).code, 2);
 
 // scope escapes are rejected
 result = run(['create', '--data-dir', dataDir, '--workspace', 'B', '--task', 'escape', '--acceptance', 'x', '--write-scope', '../escape', '--id', 'task-b-escape']);

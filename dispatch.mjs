@@ -229,7 +229,9 @@ function create(options) {
     fail(`workspace root is not a directory: ${workspace.root ?? '(missing)'}`);
   }
 
-  const scopes = normalizeScopes(options['write-scope'] ?? workspace.writeScope ?? []);
+  const scopeOption = options['write-scope'];
+  if (scopeOption === true) fail('--write-scope requires a value', 2);
+  const scopes = normalizeScopes(scopeOption ?? workspace.writeScope ?? []);
   if (scopes.length === 0) fail('write scope is empty; pass --write-scope or set writeScope in the registry');
 
   const taskId = typeof options.id === 'string' && options.id.trim().length > 0 ? options.id.trim() : makeTaskId();
@@ -243,7 +245,9 @@ function create(options) {
     }
   }
 
-  const timeoutMin = Number(options['timeout-min'] ?? 30);
+  const timeoutOption = options['timeout-min'];
+  if (timeoutOption === true) fail('--timeout-min requires a value', 2);
+  const timeoutMin = Number(timeoutOption ?? 30);
   if (!Number.isFinite(timeoutMin) || timeoutMin <= 0) fail('--timeout-min must be a positive number', 2);
 
   const record = {
@@ -254,7 +258,7 @@ function create(options) {
     write_scope: scopes,
     input: task,
     acceptance,
-    timeout_min: Math.floor(timeoutMin),
+    timeout_min: Math.max(1, Math.floor(timeoutMin)),
     report: reportFile(dataDir, taskId),
     created_at: new Date().toISOString(),
   };

@@ -22,7 +22,7 @@ DSH 插件。它在每个模型请求的系统提示词里默认注入两段内�
 - **记忆预算软提醒**：每回合只读检查 `MEMO.md`（默认 2 KiB / 40 行）与 `LOG.md`（默认 12 KiB / 200 行），超限时在注入文本末尾追加一段提醒，不写文件、不阻断操作；阈值可配。
 - **记忆引用与断链提醒**：工作流要求「先查再答、结论带证据」；`MEMO.md` 里反引号引用的 `*.md` 不存在时，注入末尾追加一段软提醒，点名缺失文件（只读、不改文件、不阻断操作）。
 - **主控端（1.1，默认关）**：`masterEnabled: true` 时读取 `workspaces.json`，额外注入一段 ≤ 1 KiB 的工作区摘要；缺文件、坏 JSON、无效条目都只加一行警告。关闭时不读取注册表，注入内容与 P1 前逐字一致。
-- **跨工作区派发（P2，未发布）**：`dispatch.mjs` 建单/校验 + 原生 `subagent` 执行；同一工作区单写者、写作用域限相对路径、报告四节不全即失败。不自动调度、不建会话。
+- **跨工作区派发（P2）**：`dispatch.mjs` 建单/校验 + 原生 `subagent` 执行；同一工作区单写者、写作用域限相对路径、报告四节不全即失败。不自动调度、不建会话。
 - **只读工作区**：插件只写 `$DSH_HOME/safety-memory/`；项目记忆文件由模型用 DSH 现有写工具创建，受当前 sandbox/approval 策略约束。
 
 ---
@@ -36,14 +36,14 @@ DSH 插件。它在每个模型请求的系统提示词里默认注入两段内�
 打开 **设置 → 插件**，选择从文件/URL 安装，填入 Release 的 `.tgz` 地址：
 
 ```text
-https://github.com/c505016310-maker/dsh-safety-memory/releases/download/v1.1.0/dsh-safety-memory-1.1.0.tgz
+https://github.com/c505016310-maker/dsh-safety-memory/releases/download/v1.2.0/dsh-safety-memory-1.2.0.tgz
 ```
 
 ### 方式二：命令行
 
 ```sh
 dsh plugin --profile <你的profile> add \
-  https://github.com/c505016310-maker/dsh-safety-memory/releases/download/v1.1.0/dsh-safety-memory-1.1.0.tgz
+  https://github.com/c505016310-maker/dsh-safety-memory/releases/download/v1.2.0/dsh-safety-memory-1.2.0.tgz
 ```
 
 把 `<你的profile>` 换成实际 profile（如 `web`）。Desktop 使用的 profile 由 Desktop 管理，优先用方式一。
@@ -54,7 +54,7 @@ dsh plugin --profile <你的profile> add \
 git clone https://github.com/c505016310-maker/dsh-safety-memory.git
 cd dsh-safety-memory
 pnpm pack --pack-destination dist
-dsh plugin --profile <你的profile> add ./dist/dsh-safety-memory-1.1.0.tgz
+dsh plugin --profile <你的profile> add ./dist/dsh-safety-memory-1.2.0.tgz
 ```
 
 安装后重启 DSH，或在 profile 的 `cordis.patch.yml` 里保存一次改动触发重载。
@@ -194,7 +194,7 @@ P1 只做「协议 + 摘要」，不注册新工具、不自动派发：
 
 ---
 
-## 跨工作区派发（P2，未发布）
+## 跨工作区派发（P2）
 
 P2 补「派到别的工作区执行」，仍不注册插件工具、不自动派发：
 
@@ -253,7 +253,7 @@ defaults/      首次加载时复制的默认策略与模板
 assets/        图标
 test/          假 ctx 单元测试
 preview.mjs    本地预览渲染结果
-dispatch.mjs   跨工作区派发记录/校验（P2，未发布）
+dispatch.mjs   跨工作区派发记录/校验（P2）
 cordis.patch.yml  bundle patch
 ```
 

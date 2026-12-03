@@ -1,4 +1,4 @@
-# 跨工作区派发协议（P2 · 未发布）
+# 跨工作区派发协议（P2 · 1.2.0）
 
 > 配套 `dispatch.mjs` 与原生 `subagent`；插件不注册新工具、不自动派发、不建会话。
 > 默认关：只有 `masterEnabled: true` 时才会读 `workspaces.json`；派发由用户/主控显式发起。
