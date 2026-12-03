@@ -1,13 +1,14 @@
-# computer-use（P3 · 可选 · 默认关）
+# computer-use（P3 · 外部工具 · 不进插件）
 
-> dsm 不内置鼠标/键盘，也不自动安装或启动任何 MCP。这里只定义「接外部 evolution-computer-use MCP」的协议、配置样例与 procedure 骨架。
+> 本文件是 dev 文档，**不随 dsm 包发布、不 seed 到数据目录**；实际 server 安装在 `D:\DSH\computer-use`，通过 profile 的 MCP 注册调用。
+> dsm 不内置鼠标/键盘，也不自动安装或启动任何 MCP。这里只记录「接外部 evolution-computer-use MCP」的协议、配置样例与 procedure 骨架。
 > 默认无 MCP：profile 不配置 `@deepseek-ai/dsh-mcp-client` 时，工具表里没有 `mcp__*` 工具。
 > 当前状态：上游 `evolution-computer-use@0.1.0` 已安装到 `D:\DSH\computer-use`，并已注册到 desktop profile（`--desktop background`）；工具表出现 `mcp__computer__*`，只读调用已验证。
 
 ## 原则
 
-- **外部 MCP，不是内置能力**：鼠标/键盘/截图都由外部 server 提供；dsm 只负责记录 procedure 与停止规则。
-- **默认关**：安装 bundle 才会启动；关闭 = 卸载/禁用 bundle，确认工具表无 `mcp__computer__*`。
+- **外部 MCP，不是内置能力**：鼠标/键盘/截图都由外部 server 提供；本协议只记录 procedure 与停止规则。
+- **默认关**：注册 MCP 才会启动；关闭 = 移除/禁用 profile 里的 MCP 段，确认工具表无 `mcp__computer__*`。
 - **锚点，不存坐标**：procedure 用 role/name/text/css/nth 定位；坐标只允许作为临时调试，不写进可复用步骤。
 - **空即失败**：截图/读窗口/查询返回空或超时 = 该步失败，不当作「没有内容」。
 - **外向不重试**：发送、提交、支付、删除类步骤只做一次；失败报告「可能已经执行」，交人确认。

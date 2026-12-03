@@ -35,7 +35,7 @@ node <dsh-node> <dsh-pnpm> install --prod
 1. 确认 `cordis.patch.yml` 里的 `node.exe`、`lib/cli.js`、`--data` 路径。
 2. 通过 DSH 插件管理安装这个配置型 bundle（或在 profile 的 `cordis.patch.yml` 里插入同一段）。
 3. 启动后确认工具表出现 `mcp__computer__*`；先调 `computer_use` 看模块，再 `desktop open` 列窗口。
-4. 真正点击/输入前，先按 `COMPUTER-USE.md` 的 procedure 与停止规则做只读步骤。
+4. 真正点击/输入前，先按 `D:\DSH\dsm\docs\computer-use.md` 的 procedure 与停止规则做只读步骤。
 5. 关闭：卸载/禁用 bundle，重载 DSH，确认工具与进程消失。
 
 ## 安全默认
@@ -49,4 +49,4 @@ node <dsh-node> <dsh-pnpm> install --prod
 ## 未验证
 
 - 点击/输入/拖拽、截图内容、浏览器 `page_*`、procedure 学习/回放、前台模式均未验证。
-- 已注册到 desktop profile；`mcp__computer__*` 已在工具表，但真正操作窗口前请按 `COMPUTER-USE.md` 的 procedure 与停止规则执行。
+- 已注册到 desktop profile；`mcp__computer__*` 已在工具表，但真正操作窗口前请按 `D:\DSH\dsm\docs\computer-use.md` 的 procedure 与停止规则执行。

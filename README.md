@@ -23,7 +23,6 @@ DSH 插件。它在每个模型请求的系统提示词里默认注入两段内�
 - **记忆引用与断链提醒**：工作流要求「先查再答、结论带证据」；`MEMO.md` 里反引号引用的 `*.md` 不存在时，注入末尾追加一段软提醒，点名缺失文件（只读、不改文件、不阻断操作）。
 - **主控端（1.1，默认关）**：`masterEnabled: true` 时读取 `workspaces.json`，额外注入一段 ≤ 1 KiB 的工作区摘要；缺文件、坏 JSON、无效条目都只加一行警告。关闭时不读取注册表，注入内容与 P1 前逐字一致。
 - **跨工作区派发（P2）**：`dispatch.mjs` 建单/校验 + 原生 `subagent` 执行；同一工作区单写者、写作用域限相对路径、报告四节不全即失败。不自动调度、不建会话。
-- **computer-use（P3，可选，默认关）**：不内置鼠标/键盘；只提供外部 MCP 配置样例与 procedure 骨架，安装前默认无 `mcp__*` 工具、无 server 进程。
 - **只读工作区**：插件只写 `$DSH_HOME/safety-memory/`；项目记忆文件由模型用 DSH 现有写工具创建，受当前 sandbox/approval 策略约束。
 
 ---
@@ -82,7 +81,6 @@ dsh plugin --profile <你的profile> add ./dist/dsh-safety-memory-1.2.0.tgz
 | `templates.md` | 按需读取 | 记忆文件模板（MEMO / ENV / RUNBOOK / PITFALLS / DECISIONS / LOG / README） |
 | `CONTROL.md` | 否 | 主控端协议（人读）；开启后按它使用注册表 |
 | `DISPATCH.md` | 否 | 跨工作区派发协议（P2，人读）；建单/回报模板与约束 |
-| `COMPUTER-USE.md` | 否 | computer-use 协议（P3，人读）；外部 MCP、procedure、停止规则；默认关 |
 | `workspaces.json` | 否 | 主控端工作区注册表（机器读）；不自动创建，缺失/损坏时摘要给一行警告 |
 | `README.md` | 否 | 数据目录的编辑说明 |
 | `.seen-sessions.json` | 否 | 已见过的会话 id |
@@ -215,18 +213,6 @@ node dispatch.mjs check --data-dir <数据目录> --id <task-id>
 
 ---
 
-## computer-use（P3，可选，默认关）
-
-P3 不内置鼠标/键盘，也不自动安装 MCP：
-
-- 外部 `evolution-computer-use`（v0.1.0，MIT）通过 DSH `@deepseek-ai/dsh-mcp-client` 接入；本机已安装到 `D:\DSH\computer-use`，配置样例在 `examples/evolution-computer-use/`。
-- 本机只读探测已通过：MCP 初始化 `2025-06-18`、15 个工具、`desktop open` 列出真实窗口；未点击、未输入。
-- 已注册到 desktop profile：工具表出现 `mcp__computer__*`；`computer_use` 与 `desktop {action:"open"}` 已实际调用。
-- procedure 用锚点不写坐标、空即失败、外向步骤不重试；协议见 `$DSH_HOME/safety-memory/COMPUTER-USE.md`（升级后首次加载 seed）。
-- 关闭/回滚：卸载或禁用 bundle，重载 DSH，确认工具与进程消失。
-
----
-
 ## 工作原理
 
 - 默认通过 Cordis 的 `ctx.systemPrompt.section()` 注册两个段落：`safety-memory:rules`（order 20）和 `safety-memory:workflow`（order 35）；`masterEnabled: true` 时再注册 `safety-memory:master`（order 40）。
@@ -268,7 +254,6 @@ assets/        图标
 test/          假 ctx 单元测试
 preview.mjs    本地预览渲染结果
 dispatch.mjs   跨工作区派发记录/校验（P2）
-examples/      MCP / computer-use 配置样例（P3）
 cordis.patch.yml  bundle patch
 ```
 
