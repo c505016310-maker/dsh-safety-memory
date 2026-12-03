@@ -52,8 +52,8 @@
 - **开关**：`masterEnabled` 默认 `false`；关闭时不读注册表，只注入守则 + 记忆工作流；开启后只多 ≤1 KiB 摘要。
 - **注册**：`$DSH_HOME/safety-memory/workspaces.json`（机器读）+ `CONTROL.md`（人读协议）。字段：`id / root / memoryDir / role / preset / writeScope / allowedTools / enabled`。
 - **注入**：插件只注入「主控摘要」≤ 1 KiB（工作区数、各工作区状态行、待回收任务数），全表按需读，避免每回合膨胀。
-- **任务板**：会话树内用原生 `team_task_*`（`write_scopes` / `blocked_by`）；跨会话/重启持久用文件板（`$DSH_HOME/safety-memory/tasks/`），二者选一，不双写（见开放问题 1）。
-- **派发报文**（`dispatch/<task-id>.json`）：`task_id / workspace / cwd / preset / write_scope / 输入 / 验收 / 超时 / 回报位置`。
+- **任务板**：P2 已定文件板 `dispatch/`（跨会话/重启可见，含派发记录与报告）；不与原生 `team_task_*` 双写（会话内协作仍可用原生任务板，但不作为派发状态的唯一来源）。
+- **派发报文**（`dispatch/<task-id>.json`）：`task_id / workspace / cwd / preset / write_scope / input / acceptance / timeout_min / report / created_at`。
 - **回报**：子代理最终答复 + 写 `report-<task-id>.md`（状态 / 改动 / 证据 / 未完成）。
 
 ### 3.2 执行面

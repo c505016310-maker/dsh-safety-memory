@@ -250,6 +250,7 @@ function create(options) {
     task_id: taskId,
     workspace: workspaceId,
     cwd: root,
+    preset: typeof workspace.preset === 'string' ? workspace.preset.trim() : '',
     write_scope: scopes,
     input: task,
     acceptance,

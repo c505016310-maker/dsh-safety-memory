@@ -16,7 +16,7 @@ fs.mkdirSync(workspaceB, { recursive: true });
 fs.writeFileSync(path.join(dataDir, 'workspaces.json'), JSON.stringify({
   version: 1,
   workspaces: [
-    { id: 'A', root: workspaceA, enabled: true, writeScope: ['out.txt'] },
+    { id: 'A', root: workspaceA, enabled: true, preset: 'execute', writeScope: ['out.txt'] },
     { id: 'B', root: workspaceB, enabled: true, writeScope: ['note.txt'] },
     { id: 'disabled', root: workspaceB, enabled: false },
     { id: 'noroot', root: '', enabled: true },
@@ -42,6 +42,7 @@ assert.equal(result.code, 0, result.stderr);
 const recordA = JSON.parse(fs.readFileSync(path.join(dataDir, 'dispatch', 'task-a-1.json'), 'utf8'));
 assert.equal(recordA.task_id, 'task-a-1');
 assert.equal(recordA.workspace, 'A');
+assert.equal(recordA.preset, 'execute');
 assert.deepEqual(recordA.write_scope, ['out.txt']);
 assert.equal(recordA.cwd, workspaceA);
 assert.match(result.stdout, /subagent prompt/);
