@@ -3,7 +3,7 @@
 > 本文件是 dev 文档，**不随 dsm 包发布、不 seed 到数据目录**；实际 server 安装在 `D:\DSH\computer-use`，通过 profile 的 MCP 注册调用。
 > dsm 不内置鼠标/键盘，也不自动安装或启动任何 MCP。这里只记录「接外部 evolution-computer-use MCP」的协议、配置样例与 procedure 骨架。
 > 默认无 MCP：profile 不配置 `@deepseek-ai/dsh-mcp-client` 时，工具表里没有 `mcp__*` 工具。
-> 当前状态：上游 `evolution-computer-use@0.1.0` 已安装到 `D:\DSH\computer-use`，并已注册到 desktop profile（`--desktop background`）；工具表出现 `mcp__computer__*`，只读调用已验证。
+> 当前状态：上游 `evolution-computer-use@0.1.0` 已安装到 `D:\DSH\computer-use`，并已注册到 desktop profile（`--desktop background --no-messages`）；工具表出现 `mcp__computer__*`，只读调用已验证。
 
 ## 原则
 
@@ -24,8 +24,8 @@
 
 ## 本机注册状态（2026-12-03）
 
-- profile：`C:\Users\Admin\.dsh\profiles\desktop\cordis.patch.yml`，插入 `mcp-computer-use` 段；备份 `cordis.patch.yml.bak-20261203`。本机已直接用 patch 插入，**不要再安装同 id 的 bundle**，避免重复。
-- serverName `computer`；命令为 DSH 自带 `node.exe` + `D:\DSH\computer-use\node_modules\evolution-computer-use\lib\cli.js`，`--desktop background --no-inbox`。
+- profile：`C:\Users\Admin\.dsh\profiles\desktop\cordis.patch.yml`，插入 `mcp-computer-use` 段；备份 `cordis.patch.yml.bak-20261203`、`cordis.patch.yml.bak-computeruse-20261203`。本机已直接用 patch 插入，**不要再安装同 id 的 bundle**，避免重复。
+- serverName `computer`；命令为 DSH 自带 `node.exe` + `D:\DSH\computer-use\node_modules\evolution-computer-use\lib\cli.js`，`--desktop background --no-inbox --no-messages --data C:/Users/Admin/.evolution-computer-use`。2026-12-03 加固：数据目录从 D:/DSH/computer-use/data 移到该用户目录（`icacls /inheritance:r` 后仅 Admin/SYSTEM/Administrators 完全控制；旧空目录保留未删）；`--no-messages` 使读到的消息不写 `messages.jsonl`。
 - 重载后工具表出现 `mcp__computer__*`；已实际调用 `computer_use`（B站）与 `desktop {action:"open"}`（列出窗口）。
 - 回滚：把 `cordis.patch.yml.bak-20261203` 复制回 `cordis.patch.yml`，保存触发重载；工具与 server 应消失。
 
@@ -44,10 +44,11 @@
           - --desktop
           - background
           - --no-inbox
+          - --no-messages
           - --name
           - DSH
           - --data
-          - D:/DSH/computer-use/data
+          - C:/Users/Admin/.evolution-computer-use
         cwd: D:/DSH/computer-use
         failOnStartupError: true
         toolCallTimeoutMs: 180000
@@ -56,6 +57,8 @@
 - 本机 `node/npx` 不在 PATH，所以用 DSH 自带 `node.exe` + 安装后的 `lib/cli.js`，不走 `npx`。
 - `--desktop background`：输入投到目标窗口，不移动用户鼠标/不抢焦点；`off` 是更保守的浏览器模式，`foreground` 会请求管理员权限并接管真实键鼠。
 - `--no-inbox`：不读取任务栏通知；需要时移除。
+- `--no-messages`：操作读到的消息不记进 `<数据目录>/messages.jsonl`；桌面内容不外落。
+- `--data`：数据目录（含 `procedures/`、`browser/` 登录态、`messages.jsonl`）；放用户目录并收紧 ACL。
 - `failOnStartupError: true`：启动失败就拒绝加载，避免「看起来启用、实际没有工具」。
 - 工具命名由 DSH 固定为 `mcp__<serverName>__<rawName>`；server 改工具名会改变公开名。
 
@@ -95,7 +98,8 @@
 
 - **关闭态（已验证）**：profile 无 `dsh-mcp-client` 配置；工具表无 `mcp__computer__*`；无残留 server 进程。
 - **只读探测（已验证，2026-12-03）**：`initialize` → `2025-06-18`；`tools/list` → 15 个工具；`computer_use` 无参数返回模块说明；`desktop {action:"open"}` 列出 5 个真实窗口；未点击、未输入；server 退出码 0。
-- **开启态（未验证）**：注册进 profile 后能否看到 `mcp__computer__*`；实际截图返回格式。
+- **开启态（已验证，2026-12-03）**：profile 注册后工具表出现 `mcp__computer__*`；`computer_use` 与 `desktop {action:"open"}` 实际调用成功；截图返回格式仍待实际截图验证。
+- **加固（已验证，2026-12-03 22:42）**：server 命令行含 `--no-messages`，`--data` 指向 `C:/Users/Admin/.evolution-computer-use`（进程 PID 1520）；该目录 ACL 仅 Admin/SYSTEM/Administrators；重载后 `computer_use` 正常返回。
 - **失败即停**：故意制造空结果/超时，确认 procedure 停止并报告，不自动重试破坏性步骤。
 - **回滚**：卸载/禁用 bundle 后工具消失；重启后仍无工具。
 
