@@ -22,6 +22,7 @@ DSH 插件。它在每个模型请求的系统提示词里默认注入两段内�
 - **记忆预算软提醒**：每回合只读检查 `MEMO.md`（默认 2 KiB / 40 行）与 `LOG.md`（默认 12 KiB / 200 行），超限时在注入文本末尾追加一段提醒，不写文件、不阻断操作；阈值可配。
 - **记忆引用与断链提醒**：工作流要求「先查再答、结论带证据」；`MEMO.md` 里反引号引用的 `*.md` 不存在时，注入末尾追加一段软提醒，点名缺失文件（只读、不改文件、不阻断操作）。
 - **主控端（1.1，默认关）**：`masterEnabled: true` 时读取 `workspaces.json`，额外注入一段 ≤ 1 KiB 的工作区摘要；缺文件、坏 JSON、无效条目都只加一行警告。关闭时不读取注册表，注入内容与 P1 前逐字一致。
+- **跨工作区派发（P2，未发布）**：`dispatch.mjs` 建单/校验 + 原生 `subagent` 执行；同一工作区单写者、写作用域限相对路径、报告四节不全即失败。不自动调度、不建会话。
 - **只读工作区**：插件只写 `$DSH_HOME/safety-memory/`；项目记忆文件由模型用 DSH 现有写工具创建，受当前 sandbox/approval 策略约束。
 
 ---
@@ -79,6 +80,7 @@ dsh plugin --profile <你的profile> add ./dist/dsh-safety-memory-1.1.0.tgz
 | `memory-workflow.md` | 每个请求 | 项目记忆工作流、收工清单、压缩协议 |
 | `templates.md` | 按需读取 | 记忆文件模板（MEMO / ENV / RUNBOOK / PITFALLS / DECISIONS / LOG / README） |
 | `CONTROL.md` | 否 | 主控端协议（人读）；开启后按它使用注册表 |
+| `DISPATCH.md` | 否 | 跨工作区派发协议（P2，人读）；建单/回报模板与约束 |
 | `workspaces.json` | 否 | 主控端工作区注册表（机器读）；不自动创建，缺失/损坏时摘要给一行警告 |
 | `README.md` | 否 | 数据目录的编辑说明 |
 | `.seen-sessions.json` | 否 | 已见过的会话 id |
@@ -192,6 +194,25 @@ P1 只做「协议 + 摘要」，不注册新工具、不自动派发：
 
 ---
 
+## 跨工作区派发（P2，未发布）
+
+P2 补「派到别的工作区执行」，仍不注册插件工具、不自动派发：
+
+```sh
+node dispatch.mjs create --data-dir <数据目录> --workspace <id> \
+  --task "..." --acceptance "..." --write-scope "src/,test/"
+node dispatch.mjs list  --data-dir <数据目录>
+node dispatch.mjs check --data-dir <数据目录> --id <task-id>
+```
+
+- `create` 校验注册表与写作用域，写 `dispatch/<task-id>.json`，打印可直接交给 `subagent` 的提示词；不会自己派发。
+- 同一工作区只允许一个 `open` 记录；`write_scope` 必须是相对路径、不能含 `..`。
+- 子代理只写目标工作区；报告 `dispatch/report-<id>.md` 必须含 `## 状态` / `## 改动` / `## 证据` / `## 未完成`，否则 `check` 非零退出。
+- 协议与回滚见 `$DSH_HOME/safety-memory/DISPATCH.md`（升级后首次加载 seed，已存在不覆盖）。
+- 端到端验证：派发到 B 后 A 无 diff；详见 `RUNBOOK.md`。
+
+---
+
 ## 工作原理
 
 - 默认通过 Cordis 的 `ctx.systemPrompt.section()` 注册两个段落：`safety-memory:rules`（order 20）和 `safety-memory:workflow`（order 35）；`masterEnabled: true` 时再注册 `safety-memory:master`（order 40）。
@@ -215,6 +236,7 @@ P1 只做「协议 + 摘要」，不注册新工具、不自动派发：
 ```sh
 # 单元测试（无需 DSH 运行时）
 node test/unit.mjs
+node test/dispatch.mjs
 
 # 预览某个目录会被注入什么
 node preview.mjs --cwd /path/to/project
@@ -231,6 +253,7 @@ defaults/      首次加载时复制的默认策略与模板
 assets/        图标
 test/          假 ctx 单元测试
 preview.mjs    本地预览渲染结果
+dispatch.mjs   跨工作区派发记录/校验（P2，未发布）
 cordis.patch.yml  bundle patch
 ```
 

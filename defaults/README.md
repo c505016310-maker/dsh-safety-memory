@@ -8,6 +8,7 @@
 | `memory-workflow.md` | 项目记忆工作流，逐字注入系统提示词（每个模型请求） | 保存后下一次模型请求 |
 | `templates.md` | README/MEMO/DECISIONS/LOG 的模板，不注入；开工建文件时由模型读取 | 保存后下一次读取 |
 | `CONTROL.md` | 主控端协议（人读）；P1 默认关，只在 `masterEnabled: true` 时按它读注册表 | 保存后下一次读取 |
+| `DISPATCH.md` | 跨工作区派发协议（人读，P2）；建单/回报模板与约束 | 保存后下一次读取 |
 | `workspaces.json` | 主控端工作区注册表（机器读）；不自动创建，缺失/损坏时摘要给一行警告 | 开启主控后每个请求 |
 
 `memory-workflow.md` 里的 `__TEMPLATES_PATH__` 会被替换成 `templates.md` 的绝对路径，可以保留，也可以删掉。

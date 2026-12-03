@@ -65,14 +65,13 @@
 
 摘要只展示这些字段，不展开全表；注册表不要放密钥或长日志。
 
-## 派发与回报（P2 预留，P1 只定格式）
+## 派发与回报（P2）
 
-目录：`$DSH_HOME/safety-memory/dispatch/`。
+目录：`$DSH_HOME/safety-memory/dispatch/`；具体命令、报告模板、单写者与失败规则见同目录 `DISPATCH.md`（P2 新增，首次安装 seed）。
 
-- 派发报文：`dispatch/<task-id>.json`，字段 `task_id / workspace / cwd / preset / write_scope / input / acceptance / timeout / report`。
-- 回报文件：`dispatch/report-<task-id>.md`，包含「状态 / 改动 / 证据 / 未完成」四项。
-- 摘要里的「待回收任务」= 有 `dispatch/<id>.json` 但没有 `dispatch/report-<id>.md` 的数量。
-- P1 不自动派发；主控（模型）按用户指令用 DSH 原生 `subagent` / `team_task_*` 执行，文件只是记录。
+- 建单/校验用 `dispatch.mjs`；执行仍由主控用原生 `subagent`，不自动派发。
+- 同一工作区同时只允许一个 `open` 派发；报告四节（状态/改动/证据/未完成）不全即失败。
+- 派发到 B 后 A 不应有 diff；主控不代写 B，子代理写回 B。
 
 ## 约束
 

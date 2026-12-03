@@ -24,6 +24,7 @@
     "assets",
     "cordis.patch.yml",
     "preview.mjs",
+    "dispatch.mjs",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"
@@ -43,7 +44,7 @@
     "workflow"
   ],
   "scripts": {
-    "test": "node test/unit.mjs",
+    "test": "node test/unit.mjs && node test/dispatch.mjs",
     "pack:release": "pnpm pack --pack-destination dist"
   },
   "dsh": {

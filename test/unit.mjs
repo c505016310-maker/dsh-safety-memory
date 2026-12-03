@@ -49,7 +49,7 @@ setCwd(project);
 plugin.apply(ctx, { dataDir, maxBytes: 65536 });
 
 // Seeding
-for (const name of ['rules.md', 'memory-workflow.md', 'templates.md', 'README.md', 'CONTROL.md']) {
+for (const name of ['rules.md', 'memory-workflow.md', 'templates.md', 'README.md', 'CONTROL.md', 'DISPATCH.md']) {
   assert.ok(fs.existsSync(path.join(dataDir, name)), `seed ${name}`);
 }
 
