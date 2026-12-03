@@ -1,6 +1,18 @@
 # Changelog
 
-## 未发布 / Unreleased
+## 1.1.0 — 2026-12-03
+
+主控端 P1（默认关、零新工具）；同时包含此前未发布的 P0 内容。
+
+**P1 — 主控协议与摘要注入**
+
+- Added an opt-in master controller (`masterEnabled: false`, only a real `true` enables it): reads `$DSH_HOME/safety-memory/workspaces.json` and injects one `safety-memory:master` section capped at 1024 B (order 40). When off, the registry is not read and the injected bytes are identical to the pre-P1 baseline.
+- The summary shows the workspace count, each workspace's `id` / `role` / status / next / blocked, and the pending dispatch count. It never injects `writeScope`, `allowedTools`, or the full registry, and never pre-reads a workspace `MEMO.md`.
+- Missing, unreadable, or malformed registries and entries without a non-empty `id` degrade to one warning line; the plugin never crashes and the other prompt sections still render.
+- Added `defaults/CONTROL.md` (protocol v1: switch, registry schema, dispatch/report format, constraints, backup and rollback) and seed it once. `workspaces.json` is intentionally not seeded, so a missing registry while the master is enabled is visible as a warning instead of silently appearing empty.
+- `preview.mjs --master` renders the summary locally; unit tests cover five workspaces, the 1 KiB cap, missing/corrupt registries, pending dispatch counting, and default-off byte parity.
+
+**P0 — 引用纪律与记忆健壮性**
 
 - Project memory workflow now carries a 「引用纪律」 section: search before answering, conclusions carry evidence, changes add a 「以新为准」 entry before cleanup, and router files must exist.
 - `LOG.md` template now includes an evidence field.

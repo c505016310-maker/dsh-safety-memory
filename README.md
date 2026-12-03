@@ -2,12 +2,12 @@
 
 > 简称 **dsh-sm**。给每个 DSH 会话注入一套可编辑的安全守则 + 项目记忆工作流，并把项目记忆真正落到磁盘。
 
-DSH 插件。它在每个模型请求的系统提示词里注入两段内容：
+DSH 插件。它在每个模型请求的系统提示词里默认注入两段内容：
 
 1. **底层安全守则**：八个维度的硬约束（写边界、停止权、系统保护、网络最小化、注入隔离、最小变更、资源熔断、破坏性操作确认）。
 2. **项目记忆工作流**：新项目先问目标/环境/节奏，再建立薄 `MEMO.md`（≤ 40 行 / 2KB）和按需展开的 `ENV.md` / `RUNBOOK.md` / `PITFALLS.md` / `DECISIONS.md` / `LOG.md`；已有 `MEMO.md` 时**插件自己读取并附进提示词**，不依赖模型主动读文件。
 
-两段内容都不在代码里。它们是 `$DSH_HOME/safety-memory/` 下的 Markdown，改完保存，下一次模型请求即生效。
+两段内容都不在代码里。它们是 `$DSH_HOME/safety-memory/` 下的 Markdown，改完保存，下一次模型请求即生效。开启主控端（默认关）后，额外注入一段 ≤ 1 KiB 的工作区摘要。
 
 ---
 
@@ -21,6 +21,7 @@ DSH 插件。它在每个模型请求的系统提示词里注入两段内容：
 - **新会话判定持久化**：`.seen-sessions.json` 记录已见会话 id，插件重载/DSH 重启不会把老会话误判成新会话。
 - **记忆预算软提醒**：每回合只读检查 `MEMO.md`（默认 2 KiB / 40 行）与 `LOG.md`（默认 12 KiB / 200 行），超限时在注入文本末尾追加一段提醒，不写文件、不阻断操作；阈值可配。
 - **记忆引用与断链提醒**：工作流要求「先查再答、结论带证据」；`MEMO.md` 里反引号引用的 `*.md` 不存在时，注入末尾追加一段软提醒，点名缺失文件（只读、不改文件、不阻断操作）。
+- **主控端（1.1，默认关）**：`masterEnabled: true` 时读取 `workspaces.json`，额外注入一段 ≤ 1 KiB 的工作区摘要；缺文件、坏 JSON、无效条目都只加一行警告。关闭时不读取注册表，注入内容与 P1 前逐字一致。
 - **只读工作区**：插件只写 `$DSH_HOME/safety-memory/`；项目记忆文件由模型用 DSH 现有写工具创建，受当前 sandbox/approval 策略约束。
 
 ---
@@ -34,14 +35,14 @@ DSH 插件。它在每个模型请求的系统提示词里注入两段内容：
 打开 **设置 → 插件**，选择从文件/URL 安装，填入 Release 的 `.tgz` 地址：
 
 ```text
-https://github.com/c505016310-maker/dsh-safety-memory/releases/download/v1.0.3/dsh-safety-memory-1.0.3.tgz
+https://github.com/c505016310-maker/dsh-safety-memory/releases/download/v1.1.0/dsh-safety-memory-1.1.0.tgz
 ```
 
 ### 方式二：命令行
 
 ```sh
 dsh plugin --profile <你的profile> add \
-  https://github.com/c505016310-maker/dsh-safety-memory/releases/download/v1.0.3/dsh-safety-memory-1.0.3.tgz
+  https://github.com/c505016310-maker/dsh-safety-memory/releases/download/v1.1.0/dsh-safety-memory-1.1.0.tgz
 ```
 
 把 `<你的profile>` 换成实际 profile（如 `web`）。Desktop 使用的 profile 由 Desktop 管理，优先用方式一。
@@ -52,7 +53,7 @@ dsh plugin --profile <你的profile> add \
 git clone https://github.com/c505016310-maker/dsh-safety-memory.git
 cd dsh-safety-memory
 pnpm pack --pack-destination dist
-dsh plugin --profile <你的profile> add ./dist/dsh-safety-memory-1.0.3.tgz
+dsh plugin --profile <你的profile> add ./dist/dsh-safety-memory-1.1.0.tgz
 ```
 
 安装后重启 DSH，或在 profile 的 `cordis.patch.yml` 里保存一次改动触发重载。
@@ -77,6 +78,8 @@ dsh plugin --profile <你的profile> add ./dist/dsh-safety-memory-1.0.3.tgz
 | `rules.md` | 每个请求 | 底层安全守则（八个维度） |
 | `memory-workflow.md` | 每个请求 | 项目记忆工作流、收工清单、压缩协议 |
 | `templates.md` | 按需读取 | 记忆文件模板（MEMO / ENV / RUNBOOK / PITFALLS / DECISIONS / LOG / README） |
+| `CONTROL.md` | 否 | 主控端协议（人读）；开启后按它使用注册表 |
+| `workspaces.json` | 否 | 主控端工作区注册表（机器读）；不自动创建，缺失/损坏时摘要给一行警告 |
 | `README.md` | 否 | 数据目录的编辑说明 |
 | `.seen-sessions.json` | 否 | 已见过的会话 id |
 
@@ -117,6 +120,9 @@ MEMO 超过 40 行或 2KB 时，收工清单要求把细节移出去，MEMO 只�
     injectWorkflow: true
     persistSeen: true
     autoReadMemory: true
+    masterEnabled: false
+    workspacesPath: "workspaces.json"
+    masterSummaryMaxBytes: 1024
     autoReadFiles:
       - MEMO.md
     memoryReadMaxBytes: 49152
@@ -126,6 +132,7 @@ MEMO 超过 40 行或 2KB 时，收工清单要求把细节移出去，MEMO 只�
     logBudgetLines: 200
     ruleOrder: 20
     workflowOrder: 35
+    masterOrder: 40
     maxBytes: 65536
     dataDir: "D:/my/policies"
     rulesPath: "rules.md"
@@ -150,7 +157,11 @@ MEMO 超过 40 行或 2KB 时，收工清单要求把细节移出去，MEMO 只�
 | `memoBudgetBytes` / `memoBudgetLines` | `2048` / `40` | `MEMO.md` 预算；超限时注入软提醒 |
 | `logBudgetBytes` / `logBudgetLines` | `12288` / `200` | `LOG.md` 预算；超限时注入软提醒 |
 | `persistSeen` | `true` | 持久化已见会话 id |
+| `masterEnabled` | `false` | 主控端开关；只有布尔 `true` 才注册摘要段 |
+| `workspacesPath` | `workspaces.json` | 工作区注册表，相对 `dataDir` 解析 |
+| `masterSummaryMaxBytes` | `1024` | 主控摘要上限；配置值会被压到 ≤ 1024 |
 | `ruleOrder` / `workflowOrder` | `20` / `35` | 系统提示词中的排序 |
+| `masterOrder` | `40` | 主控摘要排序 |
 | `maxBytes` | `65536` | 策略文件注入上限 |
 | `dataDir` | `$DSH_HOME/safety-memory` | 策略文件目录 |
 
@@ -158,10 +169,33 @@ MEMO 超过 40 行或 2KB 时，收工清单要求把细节移出去，MEMO 只�
 
 ---
 
+## 主控端（1.1，默认关）
+
+P1 只做「协议 + 摘要」，不注册新工具、不自动派发：
+
+- `masterEnabled: true` 后，插件读取 `$DSH_HOME/safety-memory/workspaces.json`，额外注册 `safety-memory:master` 段落（默认 order 40），只注入 ≤ 1024 B 的摘要。
+- 摘要只含：工作区数量、每个工作区的 `id` / `role` / 状态 / 下一步 / 阻塞、待回收任务数。`writeScope`、`allowedTools` 和注册表全表不注入；插件也不预读各工作区的 `MEMO.md`。
+- 注册表不存在、JSON 损坏或条目缺 `id`：摘要只加一行警告，插件不崩，规则与记忆注入不受影响。
+- 关闭时（默认）不读取注册表，注入内容与 P1 前逐字一致。
+- 协议、字段表、派发/回报格式、备份与回滚见 `$DSH_HOME/safety-memory/CONTROL.md`（首次安装自动生成，已存在则不覆盖）。
+
+开启示例：
+
+```yaml
+- id: dsh-safety-memory
+  name: dsh-safety-memory
+  config:
+    masterEnabled: true
+```
+
+本地预览摘要：`node preview.mjs --cwd <项目> --master`（加 `--data-dir` 可指向临时目录，避免动真实注册表）。
+
+---
+
 ## 工作原理
 
-- 通过 Cordis 的 `ctx.systemPrompt.section()` 注册两个段落：`safety-memory:rules`（order 20）和 `safety-memory:workflow`（order 35）。
-- 每次组装提示词时读取策略文件，按 `mtime + size` 缓存。
+- 默认通过 Cordis 的 `ctx.systemPrompt.section()` 注册两个段落：`safety-memory:rules`（order 20）和 `safety-memory:workflow`（order 35）；`masterEnabled: true` 时再注册 `safety-memory:master`（order 40）。
+- 每次组装提示词时读取策略文件，按 `mtime + size` 缓存；主控摘要只读取注册表，不写文件。
 - 监听 `agent/created`：只有 `source === 'startup'` 且会话 id 从未见过时，才标记为新会话。
 - 工作目录通过 `ctx.workingDirectory.get(session)` 获取，用于判断 `MEMO.md` 是否存在、显示记忆文件状态。
 - 子代理通过 `session.header.origin === 'subagent'`、`parentSession`、`delegationDepth > 0` 识别，不进入启动流程。
@@ -218,6 +252,7 @@ cordis.patch.yml  bundle patch
 - MEMO 的 40 行 / 2KB 是工作流预算，不是插件强制截断；插件只按 `memoryReadMaxBytes` 截断，预算靠收工清单检查。
 - 自动读取只对主会话生效；子代理不会收到 MEMO 内容，由主代理在派发时提供背景。
 - 「新项目」判定只看当前工作目录有没有 `MEMO.md`；用户说「只是临时提问」时应跳过初始化。
+- 主控端 P1 是「文件协议 + 摘要」，不是调度器；实际派发仍用 DSH 原生 `subagent` / `team_task_*`，插件只保证作用域与回报格式有据可查。
 
 ---
 

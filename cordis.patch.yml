@@ -8,8 +8,10 @@
         enabled: true
         injectRules: true
         injectWorkflow: true
+        masterEnabled: false
         ruleOrder: 20
         workflowOrder: 35
+        masterOrder: 40
         maxBytes: 65536
         memoryFiles:
           - README.md

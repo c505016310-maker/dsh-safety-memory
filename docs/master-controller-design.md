@@ -1,6 +1,6 @@
 # dsm 主控端设计（dsh-safety-memory → master controller）
 
-> **结论**：dsm 现在是「系统提示注入器」——两段 Markdown + 一次只读的 `MEMO.md` 附加，没有工具、没有会话控制、没有工作区注册。成为主控端的最短路径不是写调度器，而是：① 用 `CONTROL.md` + 工作区注册文件把「派发 / 回报」变成可检查的协议（P1，零新工具）；② 派发落到 DSH 原生 subagent / team task / session / preset 上（P2，只补缺口）；③ computer-use 仅在 P3 以外部 MCP 接入、默认关。
+> **结论**：dsm 现在是「系统提示注入器 + 只读工作区注册表」——两段 Markdown、一次只读的 `MEMO.md` 附加，以及 P1 的 `workspaces.json` 摘要；没有工具、没有会话控制。成为主控端的最短路径不是写调度器，而是：① 用 `CONTROL.md` + 工作区注册文件把「派发 / 回报」变成可检查的协议（P1，零新工具）；② 派发落到 DSH 原生 subagent / team task / session / preset 上（P2，只补缺口）；③ computer-use 仅在 P3 以外部 MCP 接入、默认关。
 >
 > **验证声明**：dsh-doc 的 `references/plugin-development.md`、`tool-design.md`、`practices.md`、`user-actions.md` 位于本机 `app.asar` 内，本 worker 读取均返回 `ARCHIVE_MEMBER_UNSUPPORTED`（asar 成员只有宿主进程能读）。因此**插件侧 Cordis API 签名一律标「未验证」**；已验证项只包括 `lib/index.js` 中已在运行的调用、本会话工具表，以及任务板实测（task-4 claim 成功）。dsh-world / evolution-computer-use 仅按任务摘要引用，未读其源码。
 
@@ -17,8 +17,8 @@
 
 | 主控端需要 | dsm 现状 | 差距 |
 |---|---|---|
-| 知道有哪些工作区、各自根目录 | 无注册，只认当前会话 cwd | 缺注册文件 + 摘要注入 |
-| 给工作区派任务 | 无 | 缺派发协议（P1）+ 原生派发（P2） |
+| 知道有哪些工作区、各自根目录 | 只认当前会话 cwd | P1 已加 `workspaces.json` + 摘要；P2 才把 `root` 当派发 `cwd` |
+| 给工作区派任务 | 无 | P1 已定 `CONTROL.md` 协议；原生派发待 P2 |
 | 跟踪任务状态与依赖 | 无 | 复用 team task；跨会话需持久任务板 |
 | 跨工作区执行（cwd 不同） | 只能操作会话所在目录 | 缺 cwd 切换 / 新会话（API 未验证） |
 | 回收结果、写回 | 无 | 子代理返回 + 回报文件 |
@@ -49,7 +49,7 @@
 
 ### 3.1 控制面
 
-- **开关**：`masterEnabled` 默认 `false`；关闭时行为与 1.0.3 完全一致（只注入守则 + 记忆工作流）。
+- **开关**：`masterEnabled` 默认 `false`；关闭时不读注册表，只注入守则 + 记忆工作流；开启后只多 ≤1 KiB 摘要。
 - **注册**：`$DSH_HOME/safety-memory/workspaces.json`（机器读）+ `CONTROL.md`（人读协议）。字段：`id / root / memoryDir / role / preset / writeScope / allowedTools / enabled`。
 - **注入**：插件只注入「主控摘要」≤ 1 KiB（工作区数、各工作区状态行、待回收任务数），全表按需读，避免每回合膨胀。
 - **任务板**：会话树内用原生 `team_task_*`（`write_scopes` / `blocked_by`）；跨会话/重启持久用文件板（`$DSH_HOME/safety-memory/tasks/`），二者选一，不双写（见开放问题 1）。
@@ -73,8 +73,8 @@
 
 | 阶段 | 内容 | 交付物 | 退出条件 |
 |---|---|---|---|
-| **P0（1.1，进行中）** | 引用纪律、断链检查、playbook、本设计 | 文档互链规则；`preview.mjs` 断链检查 | 预览 0 断链；MEMO / ENV 引用全部可解析 |
-| **P1（零新工具）** | 主控协议 `CONTROL.md` + `workspaces.json` + 摘要注入 + 默认关 + 备份回滚 | 协议 v1、注册样例、注入开关 | 关闭时注入字节与 1.0.3 一致；开启只增 ≤ 1 KiB |
+| **P0（1.1.0，已完成）** | 引用纪律、断链检查、playbook、本设计 | 文档互链规则；`preview.mjs` 断链检查 | 预览 0 断链；MEMO / ENV 引用全部可解析 |
+| **P1（1.1.0，已完成）** | 主控协议 `CONTROL.md` + `workspaces.json` + 摘要注入 + 默认关 + 备份回滚 | 协议 v1、注册样例、注入开关 | 关闭时注入字节与 P1 前基线逐字一致（不含 P0 已记录的改动）；开启只增 ≤ 1 KiB |
 | **P2（跨工作区派发）** | cwd 切换、写作用域、任务板、结果回收；先 `subagent`，`session` 待 API | 派发/回报模板、写冲突规则 | 派发到 B 后 A 无 diff；报告含改动/证据/未完成 |
 | **P3（可选 computer-use）** | 接 evolution-computer-use MCP；默认关；不内置鼠标键盘 | MCP 配置样例、procedure 骨架 | 关闭态无 MCP 进程/工具；回放失败一次即停 |
 
@@ -124,7 +124,7 @@
 
 **验收**：
 
-1. 默认关：`masterEnabled` 缺省时，`preview.mjs` 注入字节与 1.0.3 相同（diff 为 0）。
+1. 默认关：`masterEnabled` 缺省时，`preview.mjs` 注入字节与 P1 前基线逐字一致（P0 的引用/断链/预算改动除外），diff 为 0。
 2. 摘要上限：开启后新增注入 ≤ 1024 B；注册表 5 条时预览显示摘要而非全表。
 3. 注册健壮：路径不存在或 JSON 损坏 → 注入一行警告，插件不崩，其余提示正常。
 4. 断链检查：MEMO 引用文件缺失时预览列出；全绿时退出码 0。

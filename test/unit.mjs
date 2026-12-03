@@ -49,7 +49,7 @@ setCwd(project);
 plugin.apply(ctx, { dataDir, maxBytes: 65536 });
 
 // Seeding
-for (const name of ['rules.md', 'memory-workflow.md', 'templates.md', 'README.md']) {
+for (const name of ['rules.md', 'memory-workflow.md', 'templates.md', 'README.md', 'CONTROL.md']) {
   assert.ok(fs.existsSync(path.join(dataDir, name)), `seed ${name}`);
 }
 
@@ -105,6 +105,82 @@ fs.writeFileSync(path.join(project, 'ENV.md'), '# ENV\n');
 workflow = sections[1].text(context);
 assert.ok(!workflow.includes('记忆断链提醒'), 'no reminder once the referenced files exist');
 
+// --- Master controller (P1, default off) ---
+assert.equal(sections.length, 2, 'master off registers no master section');
+assert.ok(!workflow.includes('主控摘要'), 'master off injects no summary');
+
+const masterDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-safety-memory-master-'));
+const registry = {
+  version: 1,
+  workspaces: [
+    { id: 'alpha', role: 'plugin', status: 'P1', next: '发布', enabled: true, writeScope: ['secret-scope'] },
+    { id: 'beta', role: 'ops', status: '收口', enabled: false },
+    { id: 'gamma' },
+    { id: 'delta' },
+    { id: 'epsilon', blocked: '等 API' },
+  ],
+};
+fs.writeFileSync(path.join(masterDataDir, 'workspaces.json'), JSON.stringify(registry));
+
+const masterCtx = makeCtx();
+masterCtx.setCwd(project);
+plugin.apply(masterCtx.ctx, { dataDir: masterDataDir, masterEnabled: true, maxBytes: 65536 });
+assert.equal(masterCtx.sections.length, 3, 'master on registers a third section');
+const masterSection = masterCtx.sections[2];
+assert.equal(masterSection.name, 'safety-memory:master');
+assert.equal(masterSection.order, 40);
+assert.ok(fs.existsSync(path.join(masterDataDir, 'CONTROL.md')), 'CONTROL.md is seeded');
+
+const masterContext = { agent: { session: { id: 'session-master-1' } } };
+let masterText = masterSection.text(masterContext);
+assert.ok(Buffer.byteLength(masterText, 'utf8') <= 1024, 'master summary stays within 1 KiB');
+for (const id of ['alpha', 'beta', 'gamma', 'delta', 'epsilon']) {
+  assert.ok(masterText.includes(id), `summary lists ${id}`);
+}
+assert.ok(!masterText.includes('secret-scope'), 'summary does not dump the full registry');
+assert.match(masterText, /工作区：5 个/);
+assert.match(masterText, /待回收任务：0/);
+
+// Pending dispatches are counted from files.
+const dispatchDir = path.join(masterDataDir, 'dispatch');
+fs.mkdirSync(dispatchDir, { recursive: true });
+fs.writeFileSync(path.join(dispatchDir, 'task-a.json'), '{}');
+fs.writeFileSync(path.join(dispatchDir, 'task-b.json'), '{}');
+fs.writeFileSync(path.join(dispatchDir, 'report-task-a.md'), '# report');
+masterText = masterSection.text(masterContext);
+assert.match(masterText, /待回收任务：1/);
+
+// Missing and corrupt registries degrade to one warning, never crash.
+fs.rmSync(path.join(masterDataDir, 'workspaces.json'));
+masterText = masterSection.text(masterContext);
+assert.match(masterText, /注册表不存在/);
+assert.ok(Buffer.byteLength(masterText, 'utf8') <= 1024);
+assert.match(masterCtx.sections[0].text(masterContext), /底层安全守则/, 'rules still render when the registry is missing');
+
+fs.writeFileSync(path.join(masterDataDir, 'workspaces.json'), '{');
+masterText = masterSection.text(masterContext);
+assert.match(masterText, /JSON 解析失败/);
+assert.ok(Buffer.byteLength(masterText, 'utf8') <= 1024);
+
+// Invalid entries are skipped and counted.
+fs.writeFileSync(path.join(masterDataDir, 'workspaces.json'), JSON.stringify({ workspaces: [{ id: 42 }, { id: 'ok' }] }));
+masterText = masterSection.text(masterContext);
+assert.match(masterText, /1 条无效条目/);
+assert.ok(masterText.includes('ok'));
+
+// An oversized configured budget is clamped to 1 KiB.
+const clamped = makeCtx();
+clamped.setCwd(project);
+plugin.apply(clamped.ctx, { dataDir: masterDataDir, masterEnabled: true, masterSummaryMaxBytes: 99999, maxBytes: 65536 });
+const clampedText = clamped.sections[2].text(masterContext);
+assert.ok(Buffer.byteLength(clampedText, 'utf8') <= 1024, 'configured budget cannot exceed 1 KiB');
+
+// Master off still registers exactly the two 1.0.3 sections.
+const masterOff = makeCtx();
+masterOff.setCwd(project);
+plugin.apply(masterOff.ctx, { dataDir: masterDataDir, maxBytes: 65536 });
+assert.equal(masterOff.sections.length, 2, 'master stays off without an explicit true');
+
 // Editing the file is picked up on the next read (mtime cache invalidation).
 const rulesPath = path.join(dataDir, 'rules.md');
 const future = new Date(Date.now() + 5000);
@@ -140,6 +216,7 @@ assert.match(subagentWorkflow, /子代理/);
 assert.ok(!subagentWorkflow.includes('### 本会话状态：新会话 / 启动模式'));
 
 fs.rmSync(project2, { recursive: true, force: true });
+fs.rmSync(masterDataDir, { recursive: true, force: true });
 
 fs.rmSync(dataDir, { recursive: true, force: true });
 fs.rmSync(project, { recursive: true, force: true });
