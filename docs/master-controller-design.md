@@ -76,7 +76,7 @@
 | **P0（1.1.0，已完成）** | 引用纪律、断链检查、playbook、本设计 | 文档互链规则；`preview.mjs` 断链检查 | 预览 0 断链；MEMO / ENV 引用全部可解析 |
 | **P1（1.1.0，已完成）** | 主控协议 `CONTROL.md` + `workspaces.json` + 摘要注入 + 默认关 + 备份回滚 | 协议 v1、注册样例、注入开关 | 关闭时注入字节与 P1 前基线逐字一致（不含 P0 已记录的改动）；开启只增 ≤ 1 KiB |
 | **P2（1.2.0，已发布）** | cwd 切换、写作用域、任务板、结果回收；先 `subagent`，`session` 待 API | `dispatch.mjs` + `DISPATCH.md` + 端到端验证 | 派发到 B 后 A 无 diff；报告含改动/证据/未完成 |
-| **P3（1.3 未发布）** | 接 evolution-computer-use MCP；默认关；不内置鼠标键盘 | `examples/evolution-computer-use/` + `COMPUTER-USE.md`；已装 v0.1.0 并只读验证 | 关闭态无 MCP 进程/工具（已验证）；开启/点击/回放未验证（未注册 profile） |
+| **P3（1.3 未发布）** | 接 evolution-computer-use MCP；默认关；不内置鼠标键盘 | `examples/evolution-computer-use/` + `COMPUTER-USE.md`；已装 v0.1.0、注册 background、只读调用验证 | 关闭态无 MCP 进程/工具（已验证）；点击/输入/回放未验证 |
 
 ## 5. DSH 原生能力映射
 

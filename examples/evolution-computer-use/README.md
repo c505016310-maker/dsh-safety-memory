@@ -1,7 +1,7 @@
 # evolution-computer-use MCP 接入样例（P3）
 
 > 外部 server：[chenkezhen480/evolution-computer-use](https://github.com/chenkezhen480/evolution-computer-use) v0.1.0（MIT）。
-> 本机已安装到 `D:\DSH\computer-use`，并做过只读 MCP 探测；**尚未注册进 DSH profile**。
+> 本机已安装到 `D:\DSH\computer-use`，已注册到 desktop profile（`--desktop background`），工具表出现 `mcp__computer__*`；只读调用已验证。
 > `cordis.patch.yml` 已按本机路径填好；换机器/换目录时改 `command` 与 `args` 的路径。
 
 ## 上游能力
@@ -26,8 +26,11 @@ node <dsh-node> <dsh-pnpm> install --prod
 - `computer_use` 无参数 → 返回模块/分类/故障说明
 - `desktop {action:"open"}` → 列出 5 个真实窗口；未点击、未输入
 - server 退出码 0，无残留进程
+- 注册后实际调用：`computer_use("B站")`、`desktop {action:"open"}` 均成功，工具名前缀 `mcp__computer__`
 
 ## 注册与启用
+
+> 本机已经**直接**把这段插入 desktop profile 的 `cordis.patch.yml`；不要再安装同 id 的 bundle，避免重复注册。
 
 1. 确认 `cordis.patch.yml` 里的 `node.exe`、`lib/cli.js`、`--data` 路径。
 2. 通过 DSH 插件管理安装这个配置型 bundle（或在 profile 的 `cordis.patch.yml` 里插入同一段）。
@@ -46,4 +49,4 @@ node <dsh-node> <dsh-pnpm> install --prod
 ## 未验证
 
 - 点击/输入/拖拽、截图内容、浏览器 `page_*`、procedure 学习/回放、前台模式均未验证。
-- 尚未在 DSH profile 中注册；`mcp__computer__*` 目前不会出现在工具表里。
+- 已注册到 desktop profile；`mcp__computer__*` 已在工具表，但真正操作窗口前请按 `COMPUTER-USE.md` 的 procedure 与停止规则执行。

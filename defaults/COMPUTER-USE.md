@@ -2,7 +2,7 @@
 
 > dsm 不内置鼠标/键盘，也不自动安装或启动任何 MCP。这里只定义「接外部 evolution-computer-use MCP」的协议、配置样例与 procedure 骨架。
 > 默认无 MCP：profile 不配置 `@deepseek-ai/dsh-mcp-client` 时，工具表里没有 `mcp__*` 工具。
-> 当前状态：上游 `evolution-computer-use@0.1.0` 已安装到 `D:\DSH\computer-use`，并做过只读 MCP 探测；**尚未注册进 profile**。
+> 当前状态：上游 `evolution-computer-use@0.1.0` 已安装到 `D:\DSH\computer-use`，并已注册到 desktop profile（`--desktop background`）；工具表出现 `mcp__computer__*`，只读调用已验证。
 
 ## 原则
 
@@ -20,6 +20,13 @@
 3. 通过 DSH 插件管理安装该 bundle；`serverName: computer`，工具名形如 `mcp__computer__<tool>`。
 4. 先只跑只读 procedure（截图 / 读窗口 / 获取焦点），确认工具名与返回格式；再逐步放开写操作。
 5. 关闭：卸载或禁用 bundle，重载 DSH；确认工具表里没有 `mcp__computer__*`，也没有残留 server 进程。
+
+## 本机注册状态（2026-12-03）
+
+- profile：`C:\Users\Admin\.dsh\profiles\desktop\cordis.patch.yml`，插入 `mcp-computer-use` 段；备份 `cordis.patch.yml.bak-20261203`。本机已直接用 patch 插入，**不要再安装同 id 的 bundle**，避免重复。
+- serverName `computer`；命令为 DSH 自带 `node.exe` + `D:\DSH\computer-use\node_modules\evolution-computer-use\lib\cli.js`，`--desktop background --no-inbox`。
+- 重载后工具表出现 `mcp__computer__*`；已实际调用 `computer_use`（B站）与 `desktop {action:"open"}`（列出窗口）。
+- 回滚：把 `cordis.patch.yml.bak-20261203` 复制回 `cordis.patch.yml`，保存触发重载；工具与 server 应消失。
 
 ## 配置样例
 
@@ -93,6 +100,6 @@
 
 ## 未验证
 
-- 已装、已做只读探测，但**没有注册进 DSH profile**；`mcp__computer__*` 目前不会出现在工具表里。
-- 点击/输入/拖拽、截图内容、浏览器 `page_*`、procedure 学习与回放、前台模式均未验证。
+- **已注册（已验证）**：desktop profile 已插入 `mcp-computer-use`；工具表出现 `mcp__computer__*`；`computer_use` 与 `desktop {action:"open"}` 实际调用成功。
+- **点击/输入（未验证）**：`desktop click/type/press/drag`、浏览器 `page_*`、procedure 学习/回放、前台模式均未验证。
 - 上游 README 的 Windows 11 26200 实测是上游自述；本次只验证了初始化、工具列表、`desktop open` 列窗口。
