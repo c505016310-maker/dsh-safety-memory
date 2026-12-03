@@ -1,0 +1,17 @@
+# Configuration-only bundle: bridges the external evolution-computer-use MCP
+# server into DSH. Nothing here starts unless this bundle is installed.
+#
+# UNVERIFIED: `command` / `args` / `cwd` / `url` below are placeholders. Read
+# evolution-computer-use's own README and replace them before installing.
+# Prefer stdio; use streamable-http only when its server exposes an HTTP endpoint.
+- insert:
+    - id: mcp-computer-use
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: computer
+        transport: stdio
+        command: node
+        args: ['<path-to>/evolution-computer-use/mcp-server.mjs']
+        cwd: '<path-to>/evolution-computer-use'
+        failOnStartupError: true
+        toolCallTimeoutMs: 120000
