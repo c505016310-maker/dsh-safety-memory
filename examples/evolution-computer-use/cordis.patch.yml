@@ -1,17 +1,27 @@
 # Configuration-only bundle: bridges the external evolution-computer-use MCP
 # server into DSH. Nothing here starts unless this bundle is installed.
 #
-# UNVERIFIED: `command` / `args` / `cwd` / `url` below are placeholders. Read
-# evolution-computer-use's own README and replace them before installing.
-# Prefer stdio; use streamable-http only when its server exposes an HTTP endpoint.
+# This sample is filled for the local install on this machine:
+#   D:\DSH\computer-use  (evolution-computer-use@0.1.0, MIT)
+# Adjust the node.exe / cli.js paths if the install location changes.
+# `--desktop background` posts input to one window without moving the user's
+# mouse; `--desktop off` is the safer browser-only default.
 - insert:
     - id: mcp-computer-use
       name: '@deepseek-ai/dsh-mcp-client'
       config:
         serverName: computer
         transport: stdio
-        command: node
-        args: ['<path-to>/evolution-computer-use/mcp-server.mjs']
-        cwd: '<path-to>/evolution-computer-use'
+        command: C:/Users/Admin/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/node/bin/node.exe
+        args:
+          - D:/DSH/computer-use/node_modules/evolution-computer-use/lib/cli.js
+          - --desktop
+          - background
+          - --no-inbox
+          - --name
+          - DSH
+          - --data
+          - D:/DSH/computer-use/data
+        cwd: D:/DSH/computer-use
         failOnStartupError: true
-        toolCallTimeoutMs: 120000
+        toolCallTimeoutMs: 180000

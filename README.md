@@ -219,9 +219,9 @@ node dispatch.mjs check --data-dir <数据目录> --id <task-id>
 
 P3 不内置鼠标/键盘，也不自动安装 MCP：
 
-- 外部 `evolution-computer-use` MCP 通过 DSH `@deepseek-ai/dsh-mcp-client` 接入；配置样例在 `examples/evolution-computer-use/`。
-- 样例里的 `command/args/cwd/url` 是占位符，需按该 server 的 README 填写；本机未安装、未验证。
-- 默认关闭：不安装 bundle 时工具表没有 `mcp__computer__*`，也没有 server 进程。
+- 外部 `evolution-computer-use`（v0.1.0，MIT）通过 DSH `@deepseek-ai/dsh-mcp-client` 接入；本机已安装到 `D:\DSH\computer-use`，配置样例在 `examples/evolution-computer-use/`。
+- 本机只读探测已通过：MCP 初始化 `2025-06-18`、15 个工具、`desktop open` 列出真实窗口；未点击、未输入。
+- 尚未注册进 profile：默认工具表没有 `mcp__computer__*`，也没有 server 进程。
 - procedure 用锚点不写坐标、空即失败、外向步骤不重试；协议见 `$DSH_HOME/safety-memory/COMPUTER-USE.md`（升级后首次加载 seed）。
 - 关闭/回滚：卸载或禁用 bundle，重载 DSH，确认工具与进程消失。
 

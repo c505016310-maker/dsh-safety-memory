@@ -3,7 +3,8 @@
 ## 未发布 / Unreleased
 
 - Added `defaults/COMPUTER-USE.md` (P3 protocol: external MCP only, default off, anchors instead of coordinates, empty means failure, outward steps are not retried, procedure skeleton, rollback) and seed it once.
-- Added `examples/evolution-computer-use/`: a configuration-only MCP bundle skeleton plus a read-only procedure example. The server command/URL are explicit placeholders; dsm installs nothing and the integration is unverified.
+- Added `examples/evolution-computer-use/`: a configuration-only MCP bundle skeleton plus a read-only procedure example, filled with the local install path.
+- Installed `evolution-computer-use@0.1.0` into `D:\DSH\computer-use` and verified read-only over MCP: protocol `2025-06-18`, 15 tools, `desktop open` listed real windows. It is **not** registered in the profile; clicking/typing/browser/procedure replay remain unverified.
 
 ## 1.2.0 — 2026-12-03
 
