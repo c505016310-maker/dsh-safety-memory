@@ -2,8 +2,12 @@
 
 ## 未发布 / Unreleased
 
+- Project memory workflow now carries a 「引用纪律」 section: search before answering, conclusions carry evidence, changes add a 「以新为准」 entry before cleanup, and router files must exist.
+- `LOG.md` template now includes an evidence field.
+- Added a soft MEMO broken-link reminder: when `MEMO.md` references `*.md` files that do not exist, the injected workflow appends a read-only reminder naming them; `MEMO.md` is never rewritten.
 - Removed the duplicated "### 执行前自检" footer that `lib/index.js` appended to the injected rules; the injected text now comes solely from the editable `rules.md`.
 - Added a soft memory-budget reminder: when `MEMO.md` exceeds 2 KiB / 40 lines or `LOG.md` exceeds 12 KiB / 200 lines, the injected protocol appends one reminder paragraph. It never rewrites memory files, and the thresholds are configurable.
+- Added `PLUGIN-PLAYBOOK.md` (maintainer playbook) and `docs/master-controller-design.md` (master-controller design); both are dev-only and not shipped in the tarball.
 
 ## 1.0.3 — 2026-12-02
 

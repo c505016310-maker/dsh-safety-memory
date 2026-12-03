@@ -95,6 +95,16 @@ assert.match(workflow, /记忆预算提醒/, 'oversized MEMO gets a soft budget 
 assert.match(workflow, /MEMO\.md：/, 'reminder names MEMO.md');
 assert.equal(fs.readFileSync(path.join(project, 'MEMO.md'), 'utf8'), memoBefore, 'budget reminder leaves MEMO.md untouched');
 
+// Broken MEMO links: referenced *.md files that do not exist are reported softly.
+fs.writeFileSync(path.join(project, 'MEMO.md'), '# MEMO\n\n- 路由：`RUNBOOK.md`、`ENV.md`\n');
+workflow = sections[1].text(context);
+assert.match(workflow, /记忆断链提醒/, 'missing MEMO links get a soft reminder');
+assert.match(workflow, /RUNBOOK\.md/, 'reminder names the missing file');
+fs.writeFileSync(path.join(project, 'RUNBOOK.md'), '# RUNBOOK\n');
+fs.writeFileSync(path.join(project, 'ENV.md'), '# ENV\n');
+workflow = sections[1].text(context);
+assert.ok(!workflow.includes('记忆断链提醒'), 'no reminder once the referenced files exist');
+
 // Editing the file is picked up on the next read (mtime cache invalidation).
 const rulesPath = path.join(dataDir, 'rules.md');
 const future = new Date(Date.now() + 5000);
