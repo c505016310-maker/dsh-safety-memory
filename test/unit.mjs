@@ -100,6 +100,80 @@ setService('tokenMeter', {
 workflow = sections[1].text(context);
 assert.ok(!workflow.includes('上下文预算'), '10% stays quiet');
 
+// Handoff tool: registered lazily, writes the file, creates one Session, and is idempotent.
+const toolDefs = [];
+const prompts = [];
+setService('tools', { register(definition) { toolDefs.push(definition); return () => {}; } });
+ctx.emit('agent/created', { agent: { session: { id: 'session-test-1' } }, source: 'resume' });
+assert.equal(toolDefs.length, 1, 'handoff tool registers once the tools registry exists');
+const handoff = toolDefs[0];
+assert.equal(handoff.name, 'handoff');
+assert.deepEqual(handoff.parameters.required, ['completed', 'evidence', 'next']);
+
+const newSessions = [];
+setService('sessionController', {
+  async create(request) { newSessions.push(request); return { sessionId: 'session-new-1' }; },
+  async prompt(request, signal) {
+    assert.ok(signal instanceof AbortSignal, 'prompt receives a cancellation signal');
+    prompts.push(request);
+    return { accepted: true };
+  },
+});
+
+const agent = { session: { id: 'session-test-1' } };
+const handed = await handoff.execute(
+  { completed: '加了 handoff 工具', evidence: 'lib/index.js 单测通过', next: '跑真机验证', unfinished: '客户端聚焦没做' },
+  { agent },
+);
+assert.match(handed, /已交接：新会话 session-new-1/);
+assert.equal(newSessions.length, 1, 'one new Session');
+assert.equal(newSessions[0].cwd, project, 'new Session opens in the same directory');
+assert.equal(prompts.length, 1, 'the resume prompt is delivered once');
+assert.equal(prompts[0].mode, 'queue');
+assert.equal(prompts[0].sessionId, 'session-new-1');
+assert.match(prompts[0].content[0].text, /交接文件：/);
+
+const handoffDir = path.join(dataDir, 'handoffs');
+const handoffFiles = fs.readdirSync(handoffDir).filter((name) => name.endsWith('.md'));
+assert.equal(handoffFiles.length, 1, 'one handoff file');
+const handoffText = fs.readFileSync(path.join(handoffDir, handoffFiles[0]), 'utf8');
+assert.match(handoffText, /## 已完成/);
+assert.match(handoffText, /加了 handoff 工具/);
+assert.match(handoffText, /## 未完成 \/ 不要做/);
+assert.ok(handoffText.includes(project), 'handoff records the working directory');
+
+const retried = await handoff.execute({ completed: 'x', evidence: 'y', next: 'z' }, { agent });
+assert.match(retried, /不重复建会话/, 'a retried call reuses the marker');
+assert.equal(newSessions.length, 1, 'a retried call creates no second Session');
+
+// Missing controller and a throwing create both leave a usable handoff file.
+setService('sessionController', { async create() { throw new Error('boom'); }, async prompt() { throw new Error('unexpected'); } });
+const failed = await handoff.execute(
+  { completed: 'a', evidence: 'b', next: 'c' },
+  { agent: { session: { id: 'session-test-2' } } },
+);
+assert.match(failed, /交接文件已写/);
+assert.match(failed, /手动开新会话/, 'creation failure falls back to a manual handoff');
+
+await assert.rejects(
+  () => handoff.execute(
+    { completed: 'a', evidence: 'b', next: 'c' },
+    { agent: { session: { id: 'session-sub-1', header: { origin: 'subagent' } } } },
+  ),
+  /子代理/,
+  'subagents cannot hand off',
+);
+
+await assert.rejects(
+  () => handoff.execute(
+    { completed: 'a', evidence: 'b', next: '   ' },
+    { agent: { session: { id: 'session-test-3' } } },
+  ),
+  /三段非空文本/,
+  'missing required sections are rejected before any Session is created',
+);
+assert.equal(newSessions.length, 1, 'a rejected call creates no Session');
+
 // Soft budget warning fires for an oversized MEMO and never rewrites it.
 const bigMemo = ['# MEMO', ...Array.from({ length: 45 }, (_, i) => `- 第 ${i + 1} 行 ${'x'.repeat(60)}`)].join('\n');
 fs.writeFileSync(path.join(project, 'MEMO.md'), bigMemo);

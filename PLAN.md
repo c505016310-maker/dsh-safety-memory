@@ -6,7 +6,7 @@
   - 建会话：`ctx.sessionController.create({cwd|workspaceId, sessionId?, agentPreset?})`；投递：`prompt({requestId, sessionId, mode:'queue'|'steer', content})`（dsh-web-app 挂载 session-controller）。
   - 列表刷新：`session/created` → `api-session/added`。
   - Host 无「聚焦标签页」API；auto-focus 需 client 插件（下一步验证导航接口）。
-- 阈值：20% 提醒 / 25% 收口（完成当前步骤、写交接）/ 30% 硬停（只允许落盘与汇报）/ 窗口未知时不触发。
+- 阈值：20% 提醒 / 25% 收口（完成当前步骤、写交接）/ 30% 硬停（只允许落盘与汇报）/ 窗口未知时不触发。30% 之后不接自动压缩，只手动 `/compact` 兜底（见 `DECISIONS.md` 2026-12-04）。
 - 步骤：
   1. server：读用量，注入「上下文预算」状态行（本文件已开始）。
   2. server：`handoff` 工具：写交接文件 + 记录锁，供模型在收口时调用。
@@ -18,4 +18,4 @@
   - 新会话首轮可能立即触发 → 新会话第一条之后才计量。
   - 与 DSH /compact 冲突 → 只在未压缩、非运行中触发。
   - 回退：删锁文件、关闭 `contextSwitch` 配置项即回到纯提醒。
-- 状态：进行中（2026-12-04）
+- 状态：步骤 1–3 完成（2026-12-04，服务端可跑、单测绿）；步骤 4 待定——70 个 `dsh-client-*` 包都没有消费 `api-session/added` 的跳转钩子，自动聚焦要另写 client 插件；步骤 5 单测完成，真机 25% 场景未跑。
