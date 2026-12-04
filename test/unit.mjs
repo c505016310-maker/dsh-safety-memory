@@ -10,6 +10,7 @@ function makeCtx() {
   const handlers = new Map();
   const sections = [];
   const disposers = [];
+  const services = new Map();
   const ctx = {
     logger: { info() {}, warn() {}, error() {} },
     effect(fn) {
@@ -28,7 +29,7 @@ function makeCtx() {
     },
     get(name) {
       if (name === 'workingDirectory') return { get: () => cwd };
-      return undefined;
+      return services.get(name);
     },
     systemPrompt: {
       section(section) {
@@ -38,12 +39,12 @@ function makeCtx() {
     },
   };
   let cwd = null;
-  return { ctx, sections, setCwd(value) { cwd = value; }, handlers, disposers };
+  return { ctx, sections, setCwd(value) { cwd = value; }, setService(name, value) { services.set(name, value); }, handlers, disposers };
 }
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-safety-memory-'));
 const project = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-safety-memory-project-'));
-const { ctx, sections, setCwd } = makeCtx();
+const { ctx, sections, setCwd, setService } = makeCtx();
 setCwd(project);
 
 plugin.apply(ctx, { dataDir, maxBytes: 65536 });
@@ -85,6 +86,19 @@ assert.match(workflow, /已经自动读取 MEMO\.md/);
 assert.match(workflow, /自动读取的项目记忆/);
 assert.match(workflow, /# MEMO/);
 assert.match(workflow, /MEMO\.md ✅/);
+
+// Context budget: 26% pressure injects the handoff line; 10% stays quiet.
+setService('tokenMeter', {
+  contextPressure: () => ({ pressureTokens: 130000, projectedTokens: 140000, contextWindow: 500000 }),
+});
+workflow = sections[1].text(context);
+assert.match(workflow, /上下文预算：已用 26%/, 'context pressure at 26% is reported');
+assert.match(workflow, /收口线/, '26% crosses the handoff line');
+setService('tokenMeter', {
+  contextPressure: () => ({ pressureTokens: 10000, contextWindow: 500000 }),
+});
+workflow = sections[1].text(context);
+assert.ok(!workflow.includes('上下文预算'), '10% stays quiet');
 
 // Soft budget warning fires for an oversized MEMO and never rewrites it.
 const bigMemo = ['# MEMO', ...Array.from({ length: 45 }, (_, i) => `- 第 ${i + 1} 行 ${'x'.repeat(60)}`)].join('\n');
