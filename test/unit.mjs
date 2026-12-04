@@ -114,6 +114,7 @@ const newSessions = [];
 const archived = [];
 setService('workspaceRegistry', {
   async archiveSession(sessionId, options) { archived.push({ sessionId, options }); },
+  list() { return [{ id: 'workspace-1', sessionIds: ['session-test-1'] }]; },
 });
 setService('sessionController', {
   async create(request) { newSessions.push(request); return { sessionId: 'session-new-1' }; },
@@ -131,7 +132,8 @@ const handed = await handoff.execute(
 );
 assert.match(handed, /已交接：新会话 session-new-1/);
 assert.equal(newSessions.length, 1, 'one new Session');
-assert.equal(newSessions[0].cwd, project, 'new Session opens in the same directory');
+assert.equal(newSessions[0].workspaceId, 'workspace-1', 'new Session joins the source Session Workspace');
+assert.equal(newSessions[0].cwd, undefined, 'workspaceId and cwd are exclusive');
 assert.equal(prompts.length, 1, 'the resume prompt is delivered once');
 assert.equal(prompts[0].mode, 'queue');
 assert.equal(prompts[0].sessionId, 'session-new-1');
@@ -182,9 +184,10 @@ await assert.rejects(
 );
 assert.equal(newSessions.length, 1, 'a rejected call creates no Session');
 
-// An archive failure keeps the handoff result usable.
+// An archive failure keeps the handoff result usable; without a Workspace the new Session keeps its directory.
+const laterRequests = [];
 setService('sessionController', {
-  async create() { return { sessionId: 'session-new-4' }; },
+  async create(request) { laterRequests.push(request); return { sessionId: 'session-new-4' }; },
   async prompt() { return { accepted: true }; },
 });
 setService('workspaceRegistry', { async archiveSession() { throw new Error('locked'); } });
@@ -194,6 +197,7 @@ const unarchived = await handoff.execute(
 );
 assert.match(unarchived, /已交接：新会话 session-new-4/);
 assert.match(unarchived, /旧会话归档失败/, 'archive failure is reported, not thrown');
+assert.equal(laterRequests[0].cwd, project, 'without a Workspace the new Session opens in the same directory');
 
 // Soft budget warning fires for an oversized MEMO and never rewrites it.
 const bigMemo = ['# MEMO', ...Array.from({ length: 45 }, (_, i) => `- 第 ${i + 1} 行 ${'x'.repeat(60)}`)].join('\n');
