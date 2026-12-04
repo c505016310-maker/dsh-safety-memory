@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.0 — 2026-12-04
+
+- Added the Web client half (`lib/client.js`): after a handoff archives the source Session, the workspace UI opens the new Session automatically instead of leaving the user on the cold-start page with no Workspace selected. It only reacts when a Session joins a Workspace and another Session of that same Workspace is archived within 120 seconds; Sessions already present at startup are seeded as old, so ordinary archiving never steals focus.
+- `package.json` now exports `./client` and declares `dsh.client` (`platform: "web"`, injecting the Workspace controller and `@deepseek-ai/dsh-client-ui-workspace`).
+- Added client tests for the handoff follow, manual archive without a fresh sibling, cross-workspace archive, outside the follow window, and the `apply` subscription.
+- Note: the client half is only read when the Loader entry restarts and the page refreshes; installing the package alone leaves the old boot graph in place.
+
 ## 1.4.0 — 2026-12-04
 
 - Added the `handoff` tool: writes a four-section handoff file (completed / evidence / next / unfinished), creates the next Session, delivers a queued resume prompt, records an idempotency marker, and archives the source Session. The new Session joins the source Session's Workspace; without one it keeps the same `cwd`.
