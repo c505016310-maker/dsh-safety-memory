@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.0 — 2026-12-04
+
+- Added the `handoff` tool: writes a four-section handoff file (completed / evidence / next / unfinished), creates the next Session, delivers a queued resume prompt, records an idempotency marker, and archives the source Session. The new Session joins the source Session's Workspace; without one it keeps the same `cwd`.
+- Added context-budget awareness from `tokenMeter`: 20% warns, 25% tells the model to hand off, 30% allows only persistence and handoff; the thresholds are configurable.
+- `handoff` registers lazily when the `tools` registry mounts, so prompt injection still works in profiles without `tools`; subagents cannot hand off, and the tool validates its three required sections itself because `register()` does not.
+- `handoffArchive` (default on) archives the source Session with `stopActivity: true` after the handoff is durable; an archive failure is reported without rolling back.
+- `memoryLinkWarning` no longer reports seeded policy files (`memory-workflow.md`, `templates.md`, ...) as broken MEMO links.
+- Trimmed the shipped `memory-workflow.md` from 6,869 B to 5,683 B by removing duplicated rules.
+- Note: 1.3 was the cancelled computer-use plan, so this release skips that number.
+
 ## 1.2.0 — 2026-12-03
 
 - Added `dispatch.mjs`: create/list/check for cross-workspace dispatch records. It validates `workspaces.json`, enforces one open writer per workspace, rejects absolute or `..` write scopes, and fails when the report lacks any of the four required sections. It never starts a subagent.
