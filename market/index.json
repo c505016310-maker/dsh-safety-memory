@@ -20,6 +20,18 @@
       },
       "versions": [
         {
+          "version": "1.4.0",
+          "publishTimestamp": 1796415075,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/c505016310-maker/dsh-safety-memory",
+            "commit": "3e48e41279879ed0aef738a366ab99ed599ed026"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.3 <0.3.0-0"
+          }
+        },
+        {
           "version": "1.2.0",
           "publishTimestamp": 1796302743,
           "source": {
