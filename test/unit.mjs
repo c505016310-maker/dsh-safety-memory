@@ -214,6 +214,17 @@ fs.writeFileSync(path.join(project, 'ENV.md'), '# ENV\n');
 workflow = sections[1].text(context);
 assert.ok(!workflow.includes('记忆断链提醒'), 'no reminder once the referenced files exist');
 
+// Policy files named in MEMO live in dataDir, not the project: they are not broken routes.
+fs.writeFileSync(
+  path.join(project, 'MEMO.md'),
+  '# MEMO\n\n- 策略：`memory-workflow.md`、`templates.md`；路由：`PITFALLS.md`\n',
+);
+workflow = sections[1].text(context);
+const linkWarning = workflow.slice(workflow.indexOf('记忆断链提醒'));
+assert.match(linkWarning, /`PITFALLS\.md`/, 'a truly missing route is still reported');
+assert.ok(!linkWarning.includes('memory-workflow.md'), 'policy file in dataDir is not a broken link');
+assert.ok(!linkWarning.includes('templates.md'), 'seeded templates file is not a broken link');
+
 // --- Master controller (P1, default off) ---
 assert.equal(sections.length, 2, 'master off registers no master section');
 assert.ok(!workflow.includes('主控摘要'), 'master off injects no summary');
