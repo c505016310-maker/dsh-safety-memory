@@ -111,6 +111,10 @@ assert.equal(handoff.name, 'handoff');
 assert.deepEqual(handoff.parameters.required, ['completed', 'evidence', 'next']);
 
 const newSessions = [];
+const archived = [];
+setService('workspaceRegistry', {
+  async archiveSession(sessionId, options) { archived.push({ sessionId, options }); },
+});
 setService('sessionController', {
   async create(request) { newSessions.push(request); return { sessionId: 'session-new-1' }; },
   async prompt(request, signal) {
@@ -132,6 +136,10 @@ assert.equal(prompts.length, 1, 'the resume prompt is delivered once');
 assert.equal(prompts[0].mode, 'queue');
 assert.equal(prompts[0].sessionId, 'session-new-1');
 assert.match(prompts[0].content[0].text, /交接文件：/);
+assert.match(handed, /旧会话已归档/);
+assert.equal(archived.length, 1, 'the source session is archived once');
+assert.equal(archived[0].sessionId, 'session-test-1');
+assert.equal(archived[0].options.stopActivity, true, 'archiving stops the source session work');
 
 const handoffDir = path.join(dataDir, 'handoffs');
 const handoffFiles = fs.readdirSync(handoffDir).filter((name) => name.endsWith('.md'));
@@ -173,6 +181,19 @@ await assert.rejects(
   'missing required sections are rejected before any Session is created',
 );
 assert.equal(newSessions.length, 1, 'a rejected call creates no Session');
+
+// An archive failure keeps the handoff result usable.
+setService('sessionController', {
+  async create() { return { sessionId: 'session-new-4' }; },
+  async prompt() { return { accepted: true }; },
+});
+setService('workspaceRegistry', { async archiveSession() { throw new Error('locked'); } });
+const unarchived = await handoff.execute(
+  { completed: 'a', evidence: 'b', next: 'c' },
+  { agent: { session: { id: 'session-test-4' } } },
+);
+assert.match(unarchived, /已交接：新会话 session-new-4/);
+assert.match(unarchived, /旧会话归档失败/, 'archive failure is reported, not thrown');
 
 // Soft budget warning fires for an oversized MEMO and never rewrites it.
 const bigMemo = ['# MEMO', ...Array.from({ length: 45 }, (_, i) => `- 第 ${i + 1} 行 ${'x'.repeat(60)}`)].join('\n');
