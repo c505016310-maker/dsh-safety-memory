@@ -342,6 +342,98 @@ assert.ok(!subagentWorkflow.includes('### 本会话状态：新会话 / 启动�
 fs.rmSync(project2, { recursive: true, force: true });
 fs.rmSync(masterDataDir, { recursive: true, force: true });
 
+// --- client half: follow an archived source Session to its handoff successor ---
+const clientPath = path.join(import.meta.dirname, '..', 'lib', 'client.js');
+let registration;
+globalThis.window = { __ModuleLoader__: { load(entry) { registration = entry; } } };
+await import(pathToFileURL(clientPath).href);
+assert.equal(registration.id, 'dsh-safety-memory', 'client bundle registers under the package name');
+const clientModule = registration.factory(() => {
+  throw new Error('the client bundle must not require any module');
+});
+assert.equal(typeof clientModule.apply, 'function');
+assert.deepEqual(clientModule.inject, ['workspaces', 'uiWorkspace']);
+assert.equal(typeof clientModule.pickFollowTarget, 'function');
+
+const workspace = (workspaceId, sessionIds) => ({ workspaceId, sessionIds });
+const snapshot = (items, archivedSessionIds = []) => ({ items, archivedSessionIds, pinnedSessionIds: [] });
+const now = Date.now();
+
+// handoff: the successor joins the source Workspace, then the source is archived.
+let added = new Map([['old', { workspaceId: 'dsm', at: 0 }]]);
+added.set('new', { workspaceId: 'dsm', at: now - 1000 });
+assert.equal(
+  clientModule.pickFollowTarget(
+    snapshot([workspace('dsm', ['old'])]),
+    snapshot([workspace('dsm', ['new', 'old'])], ['old']),
+    added,
+    now,
+  ),
+  'new',
+  'an archived Session is followed by the Session that just joined its Workspace',
+);
+
+// A manual archive with no fresh sibling does not move the view.
+let manual = new Map([['old', { workspaceId: 'dsm', at: 0 }], ['older', { workspaceId: 'dsm', at: 0 }]]);
+assert.equal(
+  clientModule.pickFollowTarget(
+    snapshot([workspace('dsm', ['older', 'old'])]),
+    snapshot([workspace('dsm', ['older', 'old'])], ['old']),
+    manual,
+    now,
+  ),
+  undefined,
+  'archiving an old Session without a fresh sibling is ignored',
+);
+
+// A sibling in another Workspace, or outside the window, is not the successor.
+added = new Map([['old', { workspaceId: 'dsm', at: 0 }], ['elsewhere', { workspaceId: 'help', at: now - 1000 }]]);
+assert.equal(
+  clientModule.pickFollowTarget(
+    snapshot([workspace('dsm', ['old']), workspace('help', ['elsewhere'])]),
+    snapshot([workspace('dsm', ['old']), workspace('help', ['elsewhere'])], ['old']),
+    added,
+    now,
+  ),
+  undefined,
+  'a Session in another Workspace is not the successor',
+);
+added = new Map([['old', { workspaceId: 'dsm', at: 0 }], ['stale', { workspaceId: 'dsm', at: 0 }]]);
+assert.equal(
+  clientModule.pickFollowTarget(
+    snapshot([workspace('dsm', ['stale', 'old'])]),
+    snapshot([workspace('dsm', ['stale', 'old'])], ['old']),
+    added,
+    now,
+  ),
+  undefined,
+  'a sibling that joined outside the follow window is not the successor',
+);
+
+// apply() only reacts to the archive: startup sessions are never followed.
+let current = snapshot([workspace('dsm', ['old'])]);
+const opened = [];
+const listeners = [];
+const fakeCtx = {
+  get(name) {
+    if (name === 'workspaces') {
+      return { list: { getSnapshot: () => current, subscribe: (fn) => { listeners.push(fn); return () => {}; } } };
+    }
+    if (name === 'uiWorkspace') return { openSession: (id) => { opened.push(id); } };
+    return undefined;
+  },
+  effect(fn) { return fn(); },
+};
+clientModule.apply(fakeCtx);
+assert.deepEqual(opened, [], 'the startup snapshot opens nothing');
+current = snapshot([workspace('dsm', ['new', 'old'])]);
+for (const listener of listeners) listener();
+assert.deepEqual(opened, [], 'joining a Workspace alone opens nothing');
+current = snapshot([workspace('dsm', ['new', 'old'])], ['old']);
+for (const listener of listeners) listener();
+assert.deepEqual(opened, ['new'], 'archiving the source after the join opens the successor');
+delete globalThis.window;
+
 fs.rmSync(dataDir, { recursive: true, force: true });
 fs.rmSync(project, { recursive: true, force: true });
 
