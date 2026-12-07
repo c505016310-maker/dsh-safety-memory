@@ -2,8 +2,8 @@
 
 ## Unreleased — 2026-12-07
 
-- Context-budget thresholds now default to 10 / 15 / 20 (was 20 / 25 / 30). Session archives show most user turns already start at 10–20% (plugin-era: turn-start p25 7.9%, p50 13.3%) while a turn costs 1.7% at the median and 9.3% at p90, so the old 20% warn line fired only after the session was already deep inside the band it was meant to guard.
-- The warn (10–14%) and handoff (15–19%) hints no longer leave handoff to the model's judgement ("if the current unit is done"): both bind it to the mechanical end of the current answer, and the 20% hard stop only permits finishing that answer plus persistence and handoff.
+- Context-budget thresholds now default to 15 / 25 / 30 (released behavior was 20 / 25 / 30). The 15–24% band switches sessions only when the current unit is done — 20% ±5 counts as the right place to cut, so there is no need to wait for exactly 20% or to start one more unit to reach it. A unit that is still running is force-wrapped at 25%, and 30% allows only finishing the current answer plus persistence and handoff.
+- `memory-workflow.md`'s closing protocol states the same timing: from 15%, check the unit boundary at the end of each answer (switch within 15–25%); a unit that is still running is force-wrapped at 25%.
 
 ## 1.5.1 — 2026-12-07
 
