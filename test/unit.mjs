@@ -87,29 +87,44 @@ assert.match(workflow, /自动读取的项目记忆/);
 assert.match(workflow, /# MEMO/);
 assert.match(workflow, /MEMO\.md ✅/);
 
-// Context budget: 26% pressure injects the handoff line; 10% stays quiet.
+// Context budget: 21% hard stop, 16% handoff line, 12% warn line, 9% quiet.
 setService('tokenMeter', {
-  contextPressure: () => ({ pressureTokens: 130000, projectedTokens: 140000, contextWindow: 500000 }),
+  contextPressure: () => ({ pressureTokens: 105000, projectedTokens: 110000, contextWindow: 500000 }),
 });
 workflow = sections[1].text(context);
-assert.match(workflow, /上下文预算：已用 26%/, 'context pressure at 26% is reported');
-assert.match(workflow, /收口线/, '26% crosses the handoff line');
+assert.match(workflow, /上下文预算：已用 21%/, 'context pressure at 21% is reported');
+assert.match(workflow, /硬停线/, '21% crosses the hard-stop line');
+assert.match(workflow, /只许收尾/, 'the hard stop narrows this turn to wrapping up');
+assert.match(workflow, /`handoff`/, 'even the hard stop points at handoff');
 setService('tokenMeter', {
-  contextPressure: () => ({ pressureTokens: 10000, contextWindow: 500000 }),
+  contextPressure: () => ({ pressureTokens: 45000, contextWindow: 500000 }),
 });
 workflow = sections[1].text(context);
-assert.ok(!workflow.includes('上下文预算'), '10% stays quiet');
+assert.ok(!workflow.includes('上下文预算'), '9% stays quiet');
 
-// 22% is past the 20% warn line but below the 25% handoff line: it must tell
-// the model to hand off once the current unit is done, not just wind down.
+// 16% is past the 15% handoff line: bind the handoff to the end of this answer
+// instead of leaving it to the model's judgement of whether the unit is done.
 setService('tokenMeter', {
-  contextPressure: () => ({ pressureTokens: 110000, contextWindow: 500000 }),
+  contextPressure: () => ({ pressureTokens: 80000, contextWindow: 500000 }),
 });
 workflow = sections[1].text(context);
-assert.match(workflow, /上下文预算：已用 22%/);
-assert.match(workflow, /提醒线/, '22% reports the warn line');
-assert.ok(!workflow.includes('已到收口线'), '22% is still below the handoff line');
-assert.match(workflow, /`handoff`/, '22% points at handoff once the unit is done');
+assert.match(workflow, /上下文预算：已用 16%/);
+assert.match(workflow, /收口线/, '16% reports the handoff line');
+assert.match(workflow, /不要等用户再发消息/, '16% binds handoff to the end of this answer');
+assert.ok(!workflow.includes('硬停线'), '16% is still below the hard-stop line');
+
+// 12% is past the 10% warn line: the unit boundary is mechanical (end of this
+// answer), with no "if the current unit is done" escape hatch.
+setService('tokenMeter', {
+  contextPressure: () => ({ pressureTokens: 60000, contextWindow: 500000 }),
+});
+workflow = sections[1].text(context);
+assert.match(workflow, /上下文预算：已用 12%/);
+assert.match(workflow, /提醒线/, '12% reports the warn line');
+assert.match(workflow, /`handoff`/, '12% points at handoff');
+assert.ok(!workflow.includes('已到收口线'), '12% is still below the handoff line');
+assert.ok(!workflow.includes('若已完成'), 'no "if the unit happens to be done" escape hatch');
+assert.match(workflow, /本轮答复结束即/, 'the warn line names the end of this answer as the boundary');
 
 // Handoff tool: registered lazily, writes the file, creates one Session, and is idempotent.
 const toolDefs = [];

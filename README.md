@@ -136,9 +136,9 @@ MEMO 超过 40 行或 2KB 时，收工清单要求把细节移出去，MEMO 只�
     logBudgetBytes: 12288
     logBudgetLines: 200
     contextSwitch: true
-    contextWarnPercent: 20
-    contextHandoffPercent: 25
-    contextHardStopPercent: 30
+    contextWarnPercent: 10
+    contextHandoffPercent: 15
+    contextHardStopPercent: 20
     handoffTool: true
     handoffDir: "handoffs"
     handoffArchive: true
@@ -168,8 +168,8 @@ MEMO 超过 40 行或 2KB 时，收工清单要求把细节移出去，MEMO 只�
 | `memoryReadMaxBytes` | `49152` | 单个自动读取文件的上限 |
 | `memoBudgetBytes` / `memoBudgetLines` | `2048` / `40` | `MEMO.md` 预算；超限时注入软提醒 |
 | `logBudgetBytes` / `logBudgetLines` | `12288` / `200` | `LOG.md` 预算；超限时注入软提醒 |
-| `contextSwitch` | `true` | 读上下文用量并在 20/25/30% 注入预算提醒；关闭后只注入、不提醒 |
-| `contextWarnPercent` / `contextHandoffPercent` / `contextHardStopPercent` | `20` / `25` / `30` | 提醒 / 收口 / 硬停阈值；必须递增，配置值会被钳到递增 |
+| `contextSwitch` | `true` | 读上下文用量并在 10/15/20% 注入预算提醒；关闭后只注入、不提醒 |
+| `contextWarnPercent` / `contextHandoffPercent` / `contextHardStopPercent` | `10` / `15` / `20` | 提醒 / 收口 / 硬停阈值；提醒与收口都绑定「本轮答复结束」这一机械边界；必须递增，配置值会被钳到递增 |
 | `handoffTool` | `true` | 注册 `handoff` 工具（写交接文件 + 建新会话）；profile 没有 `tools` 时自动降级为不注册 |
 | `handoffDir` | `handoffs` | 交接文件与幂等标记目录，相对 `dataDir` |
 | `handoffArchive` | `true` | 交接后归档旧会话（`stopActivity`）；归档失败只写进工具结果，不中断交接 |
