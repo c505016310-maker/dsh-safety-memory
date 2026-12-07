@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.5.1 — 2026-12-07
 
 - The 20–25% context hint now points at `handoff` once the current unit is done ("wind down, then hand off; no need to wait for 25%") instead of only telling the model to stop starting new work; `memory-workflow.md` states the same handoff timing in its closing protocol.
 
