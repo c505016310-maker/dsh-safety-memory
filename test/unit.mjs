@@ -100,6 +100,17 @@ setService('tokenMeter', {
 workflow = sections[1].text(context);
 assert.ok(!workflow.includes('上下文预算'), '10% stays quiet');
 
+// 22% is past the 20% warn line but below the 25% handoff line: it must tell
+// the model to hand off once the current unit is done, not just wind down.
+setService('tokenMeter', {
+  contextPressure: () => ({ pressureTokens: 110000, contextWindow: 500000 }),
+});
+workflow = sections[1].text(context);
+assert.match(workflow, /上下文预算：已用 22%/);
+assert.match(workflow, /提醒线/, '22% reports the warn line');
+assert.ok(!workflow.includes('已到收口线'), '22% is still below the handoff line');
+assert.match(workflow, /`handoff`/, '22% points at handoff once the unit is done');
+
 // Handoff tool: registered lazily, writes the file, creates one Session, and is idempotent.
 const toolDefs = [];
 const prompts = [];

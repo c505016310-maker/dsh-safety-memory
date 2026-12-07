@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The 20–25% context hint now points at `handoff` once the current unit is done ("wind down, then hand off; no need to wait for 25%") instead of only telling the model to stop starting new work; `memory-workflow.md` states the same handoff timing in its closing protocol.
+
 ## 1.5.0 — 2026-12-04
 
 - Added the Web client half (`lib/client.js`): after a handoff archives the source Session, the workspace UI opens the new Session automatically instead of leaving the user on the cold-start page with no Workspace selected. It only reacts when a Session joins a Workspace and another Session of that same Workspace is archived within 120 seconds; Sessions already present at startup are seeded as old, so ordinary archiving never steals focus.
