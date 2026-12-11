@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — 2026-12-07
+## 1.5.2 — 2026-12-12
 
 - Context-budget thresholds now default to 15 / 25 / 30 (released behavior was 20 / 25 / 30). The 15–24% band switches sessions only when the current unit is done — 20% ±5 counts as the right place to cut, so there is no need to wait for exactly 20% or to start one more unit to reach it. A unit that is still running is force-wrapped at 25%, and 30% allows only finishing the current answer plus persistence and handoff.
 - `memory-workflow.md`'s closing protocol states the same timing: from 15%, check the unit boundary at the end of each answer (switch within 15–25%); a unit that is still running is force-wrapped at 25%.
