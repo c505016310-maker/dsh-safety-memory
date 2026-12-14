@@ -142,7 +142,7 @@ ctx.emit('agent/created', { agent: { session: { id: 'session-test-1' } }, source
 assert.equal(toolDefs.length, 1, 'handoff tool registers once the tools registry exists');
 const handoff = toolDefs[0];
 assert.equal(handoff.name, 'handoff');
-assert.deepEqual(handoff.parameters.required, ['completed', 'evidence', 'next']);
+assert.deepEqual(handoff.parameters.required, ['completed', 'evidence', 'next', 'task']);
 
 const newSessions = [];
 const archived = [];
@@ -246,9 +246,9 @@ ctx.emit('session/event', { id: 'session-test-4' }, { type: 'turn/end', data: { 
 await new Promise((resolve) => setImmediate(resolve));
 assert.ok(logs.some((line) => line.includes('旧会话自动归档失败')), 'an archive failure is logged instead of thrown');
 
-// Handoff carries the user's original task verbatim: the first user message by
-// default, the carry inherited through earlier handoffs next, and an explicit
-// override last.
+// Handoff carries the current task verbatim: this Session's latest user request
+// by default, the carry when the Session got no new request, the first user
+// message next, and an explicit override last.
 assert.equal(typeof handoff.parameters.properties.task, 'object', 'handoff accepts an optional task override');
 const taskPrompts = [];
 setService('sessionController', {
@@ -266,31 +266,12 @@ const taskSession = {
   },
 };
 await handoff.execute({ completed: 'a', evidence: 'b', next: 'c' }, { agent: { session: taskSession } });
-assert.match(taskPrompts[0].content[0].text, /## 原始任务（逐字）\n把 README/);
+assert.match(taskPrompts[0].content[0].text, /## 当前任务（逐字）\n把 README/);
 const taskMd = fs.readdirSync(handoffDir).filter((name) => name.endsWith('.md'))
   .map((name) => fs.readFileSync(path.join(handoffDir, name), 'utf8'))
   .find((text) => text.includes('把 README'));
-assert.match(taskMd ?? '', /## 原始任务（逐字）\n把 README/, 'the handoff file carries the verbatim task');
+assert.match(taskMd ?? '', /## 当前任务（逐字）\n把 README/, 'the handoff file carries the verbatim task');
 
-// A second hop inherits the carry, not its own resume prompt.
-fs.mkdirSync(path.join(handoffDir, 'tasks'), { recursive: true });
-fs.writeFileSync(path.join(handoffDir, 'tasks', 'session-task-2.json'), JSON.stringify({ task: '原始任务：发布 1.5.4', fromSessionId: 'session-task-1', createdAt: 'now' }));
-setService('sessionController', {
-  async create() { return { sessionId: 'session-new-task-2' }; },
-  async prompt(request) { taskPrompts.push(request); return { accepted: true }; },
-});
-await handoff.execute({ completed: 'x', evidence: 'y', next: 'z' }, {
-  agent: { session: { id: 'session-task-2', ownEvents() { return [{ type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '继续这个工作目录的工作：D:\\DSH\\dsm' }] } }]; } } },
-});
-assert.ok(taskPrompts[1].content[0].text.includes('原始任务：发布 1.5.4'), 'the next hop inherits the original task');
-assert.ok(!fs.existsSync(path.join(handoffDir, 'tasks', 'session-task-2.json')), 'the consumed carry is deleted when its Session wraps up');
-assert.ok(fs.existsSync(path.join(handoffDir, 'tasks', 'session-new-task-2.json')), 'the successor Session keeps the inherited carry');
-
-// An explicit override wins over both.
-await handoff.execute({ completed: 'x', evidence: 'y', next: 'z', task: '新任务：修 A' }, { agent: { session: { id: 'session-task-3' } } });
-assert.ok(taskPrompts[2].content[0].text.includes('新任务：修 A'), 'the task override wins');
-
-// A handoff resume prompt copied into `task` must not pose as the original task.
 const resumeEnvelope = [
   '继续这个工作目录的工作：D:\\DSH\\poe2',
   '',
@@ -300,19 +281,48 @@ const resumeEnvelope = [
   '## 交接',
   '上一个会话已到上下文收口线，交接文件：C:\\x.md',
 ].join('\n');
+
+// A hop with no new user request inherits the carry, not its own resume prompt.
+fs.mkdirSync(path.join(handoffDir, 'tasks'), { recursive: true });
+fs.writeFileSync(path.join(handoffDir, 'tasks', 'session-task-2.json'), JSON.stringify({ task: '原始任务：发布 1.5.4', fromSessionId: 'session-task-1', createdAt: 'now' }));
+setService('sessionController', {
+  async create() { return { sessionId: 'session-new-task-2' }; },
+  async prompt(request) { taskPrompts.push(request); return { accepted: true }; },
+});
+await handoff.execute({ completed: 'x', evidence: 'y', next: 'z' }, {
+  agent: { session: { id: 'session-task-2', ownEvents() { return [{ type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: resumeEnvelope }] } }]; } } },
+});
+assert.ok(taskPrompts[1].content[0].text.includes('## 当前任务（逐字）\n原始任务：发布 1.5.4'), 'a hop with only the resume prompt inherits the carry');
+assert.ok(!fs.existsSync(path.join(handoffDir, 'tasks', 'session-task-2.json')), 'the consumed carry is deleted when its Session wraps up');
+assert.ok(fs.existsSync(path.join(handoffDir, 'tasks', 'session-new-task-2.json')), 'the successor Session keeps the inherited carry');
+
+// An explicit override wins over both.
+await handoff.execute({ completed: 'x', evidence: 'y', next: 'z', task: '新任务：修 A' }, { agent: { session: { id: 'session-task-3' } } });
+assert.ok(taskPrompts[2].content[0].text.includes('新任务：修 A'), 'the task override wins');
+
+// A handoff resume prompt copied into `task` must not pose as the task.
+const newResumeEnvelope = [
+  '继续这个工作目录的工作：D:\\DSH\\poe2',
+  '',
+  '## 当前任务（逐字）',
+  '用户 2026-12-14 规矩：先把伤害算法跑通',
+  '',
+  '## 交接',
+  '上一个会话已到上下文收口线，交接文件：C:\\x.md',
+].join('\n');
 setService('sessionController', {
   async create() { return { sessionId: 'session-new-task-4' }; },
   async prompt(request) { taskPrompts.push(request); return { accepted: true }; },
 });
-await handoff.execute({ completed: 'x', evidence: 'y', next: 'z', task: resumeEnvelope }, { agent: { session: { id: 'session-task-4' } } });
-assert.ok(taskPrompts[3].content[0].text.includes('## 原始任务（逐字）\n用户 2026-12-14 规矩：先把伤害算法跑通\n\n## 交接'),
-  'a resume prompt override is unwrapped to its original-task section');
-assert.ok(!taskPrompts[3].content[0].text.includes('## 原始任务（逐字）\n继续这个工作目录的工作：'),
+await handoff.execute({ completed: 'x', evidence: 'y', next: 'z', task: newResumeEnvelope }, { agent: { session: { id: 'session-task-4' } } });
+assert.ok(taskPrompts[3].content[0].text.includes('## 当前任务（逐字）\n用户 2026-12-14 规矩：先把伤害算法跑通\n\n## 交接'),
+  'a resume prompt override is unwrapped to its task section');
+assert.ok(!taskPrompts[3].content[0].text.includes('## 当前任务（逐字）\n继续这个工作目录的工作：'),
   'the resume envelope is not nested into the next resume prompt');
 assert.equal(JSON.parse(fs.readFileSync(path.join(handoffDir, 'tasks', 'session-new-task-4.json'), 'utf8')).task,
   '用户 2026-12-14 规矩：先把伤害算法跑通', 'the successor carry holds the unwrapped task');
 
-// A polluted carry left by an earlier version is unwrapped on the next hop.
+// A polluted carry left by an earlier version (old heading) is unwrapped on the next hop.
 fs.writeFileSync(path.join(handoffDir, 'tasks', 'session-task-5.json'),
   JSON.stringify({ task: resumeEnvelope, fromSessionId: 'x', createdAt: 'now' }));
 setService('sessionController', {
@@ -334,6 +344,39 @@ await handoff.execute({ completed: 'x', evidence: 'y', next: 'z' }, {
 });
 assert.equal(JSON.parse(fs.readFileSync(path.join(handoffDir, 'tasks', 'session-new-task-6.json'), 'utf8')).task,
   '用户 2026-12-14 规矩：先把伤害算法跑通', 'a resume prompt as first user message is unwrapped');
+
+// The chain moves to the newest task: the latest real user message outranks the
+// carried old task, while system reminders and background notices are skipped.
+fs.writeFileSync(path.join(handoffDir, 'tasks', 'session-task-7.json'),
+  JSON.stringify({ task: '旧任务：伤害算法', fromSessionId: 'x', createdAt: 'now' }));
+const rolloverPrompts = [];
+setService('sessionController', {
+  async create() { return { sessionId: 'session-new-task-7' }; },
+  async prompt(request) { rolloverPrompts.push(request); return { accepted: true }; },
+});
+await handoff.execute({ completed: '旧任务已完成：伤害算法', evidence: 'y', next: 'z' }, {
+  agent: {
+    session: {
+      id: 'session-task-7',
+      ownEvents() {
+        const message = (text) => ({ type: 'user/message', data: { role: 'user', content: [{ type: 'text', text }] } });
+        return [
+          message(newResumeEnvelope),
+          message('旧任务：伤害算法'),
+          message('<system-reminder>Time sampled now.</system-reminder>'),
+          message('background job pwsh-1 (pwsh: x) finished [status: completed, exit code: 0]. Output: ok'),
+          message('新任务：计算五级辅助宝石的表格'),
+        ];
+      },
+    },
+  },
+});
+assert.match(rolloverPrompts[0].content[0].text, /## 当前任务（逐字）\n新任务：计算五级辅助宝石的表格/,
+  'the latest user request becomes the next Session task');
+assert.ok(!rolloverPrompts[0].content[0].text.includes('旧任务：伤害算法'),
+  'the old carried task is not handed to the next Session');
+assert.equal(JSON.parse(fs.readFileSync(path.join(handoffDir, 'tasks', 'session-new-task-7.json'), 'utf8')).task,
+  '新任务：计算五级辅助宝石的表格', 'the successor carry holds the new task');
 
 // Wrapping up a Session (archive) deletes its carry; a live Session keeps its own.
 const archivedCarry = path.join(handoffDir, 'tasks', 'session-archived-1.json');

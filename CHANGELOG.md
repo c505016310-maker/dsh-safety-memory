@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A handoff now hands the successor Session the current Session's latest user task instead of the chain's first task forever. The `task` override still wins; otherwise the latest user-typed message is used (resume envelopes, `<system-reminder>` messages and background-job notices are skipped), and the previous hop's carry is only a fallback when the Session received no new user request. Task headings are now `## 当前任务（逐字）` (older `## 原始任务（逐字）` envelopes are still unwrapped). The resume prompt and memory workflow tell the model to keep a finished old task as one line `已完成：…` in `MEMO.md` / `LOG.md` instead of passing it along.
+
 ## 1.6.2 — 2026-12-14
 
 - Handoff no longer lets the handoff resume prompt pose as the original task. A `task` override, an inherited carry, or a first user message that is actually the resume envelope (`继续这个工作目录的工作：…` with a `## 原始任务（逐字）` section) is unwrapped to the task it contains, so a model copying the resume prompt into `task` cannot nest the old task into every later Session; a polluted carry left by an earlier version self-heals on the next hop. The `task` parameter description now tells the model to pass it only when the user actually switches tasks mid-session.
