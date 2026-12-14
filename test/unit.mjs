@@ -269,6 +269,51 @@ assert.ok(fs.existsSync(path.join(handoffDir, 'tasks', 'session-new-task-2.json'
 await handoff.execute({ completed: 'x', evidence: 'y', next: 'z', task: '新任务：修 A' }, { agent: { session: { id: 'session-task-3' } } });
 assert.ok(taskPrompts[2].content[0].text.includes('新任务：修 A'), 'the task override wins');
 
+// A handoff resume prompt copied into `task` must not pose as the original task.
+const resumeEnvelope = [
+  '继续这个工作目录的工作：D:\\DSH\\poe2',
+  '',
+  '## 原始任务（逐字）',
+  '用户 2026-12-14 规矩：先把伤害算法跑通',
+  '',
+  '## 交接',
+  '上一个会话已到上下文收口线，交接文件：C:\\x.md',
+].join('\n');
+setService('sessionController', {
+  async create() { return { sessionId: 'session-new-task-4' }; },
+  async prompt(request) { taskPrompts.push(request); return { accepted: true }; },
+});
+await handoff.execute({ completed: 'x', evidence: 'y', next: 'z', task: resumeEnvelope }, { agent: { session: { id: 'session-task-4' } } });
+assert.ok(taskPrompts[3].content[0].text.includes('## 原始任务（逐字）\n用户 2026-12-14 规矩：先把伤害算法跑通\n\n## 交接'),
+  'a resume prompt override is unwrapped to its original-task section');
+assert.ok(!taskPrompts[3].content[0].text.includes('## 原始任务（逐字）\n继续这个工作目录的工作：'),
+  'the resume envelope is not nested into the next resume prompt');
+assert.equal(JSON.parse(fs.readFileSync(path.join(handoffDir, 'tasks', 'session-new-task-4.json'), 'utf8')).task,
+  '用户 2026-12-14 规矩：先把伤害算法跑通', 'the successor carry holds the unwrapped task');
+
+// A polluted carry left by an earlier version is unwrapped on the next hop.
+fs.writeFileSync(path.join(handoffDir, 'tasks', 'session-task-5.json'),
+  JSON.stringify({ task: resumeEnvelope, fromSessionId: 'x', createdAt: 'now' }));
+setService('sessionController', {
+  async create() { return { sessionId: 'session-new-task-5' }; },
+  async prompt(request) { taskPrompts.push(request); return { accepted: true }; },
+});
+await handoff.execute({ completed: 'x', evidence: 'y', next: 'z' },
+  { agent: { session: { id: 'session-task-5' } } });
+assert.equal(JSON.parse(fs.readFileSync(path.join(handoffDir, 'tasks', 'session-new-task-5.json'), 'utf8')).task,
+  '用户 2026-12-14 规矩：先把伤害算法跑通', 'an inherited polluted carry is unwrapped');
+
+// A continuation Session with no carry falls back to unwrapping its first user message.
+setService('sessionController', {
+  async create() { return { sessionId: 'session-new-task-6' }; },
+  async prompt(request) { taskPrompts.push(request); return { accepted: true }; },
+});
+await handoff.execute({ completed: 'x', evidence: 'y', next: 'z' }, {
+  agent: { session: { id: 'session-task-6', ownEvents() { return [{ type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: resumeEnvelope }] } }]; } } },
+});
+assert.equal(JSON.parse(fs.readFileSync(path.join(handoffDir, 'tasks', 'session-new-task-6.json'), 'utf8')).task,
+  '用户 2026-12-14 规矩：先把伤害算法跑通', 'a resume prompt as first user message is unwrapped');
+
 // Wrapping up a Session (archive) deletes its carry; a live Session keeps its own.
 const archivedCarry = path.join(handoffDir, 'tasks', 'session-archived-1.json');
 fs.writeFileSync(archivedCarry, JSON.stringify({ task: '已收尾的任务', fromSessionId: 'x', createdAt: 'now' }));

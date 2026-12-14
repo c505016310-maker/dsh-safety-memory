@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Handoff no longer lets the handoff resume prompt pose as the original task. A `task` override, an inherited carry, or a first user message that is actually the resume envelope (`继续这个工作目录的工作：…` with a `## 原始任务（逐字）` section) is unwrapped to the task it contains, so a model copying the resume prompt into `task` cannot nest the old task into every later Session; a polluted carry left by an earlier version self-heals on the next hop. The `task` parameter description now tells the model to pass it only when the user actually switches tasks mid-session.
+
 ## 1.6.1 — 2026-12-14
 
 - A handoff no longer leaves the carried original task behind. After the successor Session's carry is written, the source Session's `handoffs/tasks/<sessionId>.json` is deleted; a Session's carry is also deleted when that Session is archived (`workspace/session-archived`, so manual archiving counts too). Wrapping up a unit therefore leaves at most the current Session's carry instead of one file per hop.
