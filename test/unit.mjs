@@ -262,10 +262,23 @@ await handoff.execute({ completed: 'x', evidence: 'y', next: 'z' }, {
   agent: { session: { id: 'session-task-2', ownEvents() { return [{ type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '继续这个工作目录的工作：D:\\DSH\\dsm' }] } }]; } } },
 });
 assert.ok(taskPrompts[1].content[0].text.includes('原始任务：发布 1.5.4'), 'the next hop inherits the original task');
+assert.ok(!fs.existsSync(path.join(handoffDir, 'tasks', 'session-task-2.json')), 'the consumed carry is deleted when its Session wraps up');
+assert.ok(fs.existsSync(path.join(handoffDir, 'tasks', 'session-new-task-2.json')), 'the successor Session keeps the inherited carry');
 
 // An explicit override wins over both.
 await handoff.execute({ completed: 'x', evidence: 'y', next: 'z', task: '新任务：修 A' }, { agent: { session: { id: 'session-task-3' } } });
 assert.ok(taskPrompts[2].content[0].text.includes('新任务：修 A'), 'the task override wins');
+
+// Wrapping up a Session (archive) deletes its carry; a live Session keeps its own.
+const archivedCarry = path.join(handoffDir, 'tasks', 'session-archived-1.json');
+fs.writeFileSync(archivedCarry, JSON.stringify({ task: '已收尾的任务', fromSessionId: 'x', createdAt: 'now' }));
+const liveCarry = path.join(handoffDir, 'tasks', 'session-live-1.json');
+fs.writeFileSync(liveCarry, JSON.stringify({ task: '还在跑的任务', fromSessionId: 'y', createdAt: 'now' }));
+ctx.emit('workspace/session-archived', { sessionId: 'session-archived-1' });
+assert.ok(!fs.existsSync(archivedCarry), 'archiving a Session deletes its carry');
+assert.ok(fs.existsSync(liveCarry), 'a live Session keeps its carry');
+ctx.emit('workspace/session-archived', { sessionId: 'session-archived-1' }); // repeated archive: no throw
+ctx.emit('workspace/session-archived', {}); // malformed request: no throw
 
 // Soft budget warning fires for an oversized MEMO and never rewrites it.
 const bigMemo = ['# MEMO', ...Array.from({ length: 45 }, (_, i) => `- 第 ${i + 1} 行 ${'x'.repeat(60)}`)].join('\n');

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A handoff no longer leaves the carried original task behind. After the successor Session's carry is written, the source Session's `handoffs/tasks/<sessionId>.json` is deleted; a Session's carry is also deleted when that Session is archived (`workspace/session-archived`, so manual archiving counts too). Wrapping up a unit therefore leaves at most the current Session's carry instead of one file per hop.
+
 ## 1.6.0 — 2026-12-14
 
 - `handoff` now carries the user's original task verbatim across sessions. It reads the Session's first `user/message` (via `session.ownEvents()`), inherits that text through later hops (`handoffs/tasks/<newSessionId>.json`), and writes it into both the handoff file (`## 原始任务（逐字）`) and the resume prompt delivered to the next Session; an optional `task` argument overrides it when the user switches tasks mid-session. The next Session no longer starts from the model's paraphrase of the task.
