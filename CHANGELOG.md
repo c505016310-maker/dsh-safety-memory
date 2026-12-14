@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.3 — 2026-12-14
+
+- DSH 0.3.0-rc.1 compatibility: `engines.dsh` is now `^0.3.0-rc.1`. Prompt sections read the Session from the 0.3 assemble context (`context.session`) instead of the removed `context.agent` field, and `handoff` registers through the 0.3 ToolRegistry API, where registration-time `when` no longer exists. The tool is now visible to subagents, but `execute()` still refuses them, so the old guard stays in force without the removed option.
+- The client follow no longer relies on `ctx.workspaces.list`, which 0.3.0's Client Workspace service removed. It watches the visible Session list (`ctx.sessions.list`) instead and opens the successor when a Session that joined within 120 seconds has the same working directory as the Session that just disappeared from the list; a delegated Session is never followed and a plain join never moves the view.
+
 ## 1.5.2 — 2026-12-12
 
 - Context-budget thresholds now default to 15 / 25 / 30 (released behavior was 20 / 25 / 30). The 15–24% band switches sessions only when the current unit is done — 20% ±5 counts as the right place to cut, so there is no need to wait for exactly 20% or to start one more unit to reach it. A unit that is still running is force-wrapped at 25%, and 30% allows only finishing the current answer plus persistence and handoff.

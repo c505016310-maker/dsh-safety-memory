@@ -24,7 +24,7 @@ DSH 插件。它在每个模型请求的系统提示词里默认注入两段内�
 - **主控端（1.1，默认关）**：`masterEnabled: true` 时读取 `workspaces.json`，额外注入一段 ≤ 1 KiB 的工作区摘要；缺文件、坏 JSON、无效条目都只加一行警告。关闭时不读取注册表，注入内容与 P1 前逐字一致。
 - **跨工作区派发（P2）**：`dispatch.mjs` 建单/校验 + 原生 `subagent` 执行；同一工作区单写者、写作用域限相对路径、报告四节不全即失败。不自动调度、不建会话。
 - **只读工作区**：插件只写 `$DSH_HOME/safety-memory/`；项目记忆文件由模型用 DSH 现有写工具创建，受当前 sandbox/approval 策略约束。
-- **交接后自动跟随（1.5）**：`handoff` 归档旧会话后，客户端半边若在同一工作区、120 秒内看到「新会话加入 + 旧会话归档」，会自动打开新会话，不再落到未选工作区的空白页。启动时已存在的会话不参与，普通归档不会抢焦点。
+- **交接后自动跟随（1.5）**：`handoff` 归档旧会话后，客户端半边若在 120 秒内看到「同目录的新会话加入 + 旧会话离开可见列表」，会自动打开新会话，不再落到空白页。0.3.0 起改用会话列表快照判断（工作区列表快照已被 DSH 移除）；启动时已存在的会话不参与，子代理会话不参与，普通归档不会抢焦点。
 
 ---
 
@@ -32,19 +32,21 @@ DSH 插件。它在每个模型请求的系统提示词里默认注入两段内�
 
 发布包是一个 `.tgz`，没有构建步骤，安装后无需编译。
 
+> 1.5.3 起要求 DSH `0.3.0-rc.1` 或更新（`engines.dsh: ^0.3.0-rc.1`）；0.2.x 请用 1.5.2。
+
 ### 方式一：DSH Desktop
 
 打开 **设置 → 插件**，选择从文件/URL 安装，填入 Release 的 `.tgz` 地址：
 
 ```text
-https://github.com/c505016310-maker/dsh-safety-memory/releases/download/v1.5.2/dsh-safety-memory-1.5.2.tgz
+https://github.com/c505016310-maker/dsh-safety-memory/releases/download/v1.5.3/dsh-safety-memory-1.5.3.tgz
 ```
 
 ### 方式二：命令行
 
 ```sh
 dsh plugin --profile <你的profile> add \
-  https://github.com/c505016310-maker/dsh-safety-memory/releases/download/v1.5.2/dsh-safety-memory-1.5.2.tgz
+  https://github.com/c505016310-maker/dsh-safety-memory/releases/download/v1.5.3/dsh-safety-memory-1.5.3.tgz
 ```
 
 把 `<你的profile>` 换成实际 profile（如 `web`）。Desktop 使用的 profile 由 Desktop 管理，优先用方式一。
@@ -55,7 +57,7 @@ dsh plugin --profile <你的profile> add \
 git clone https://github.com/c505016310-maker/dsh-safety-memory.git
 cd dsh-safety-memory
 pnpm pack --pack-destination dist
-dsh plugin --profile <你的profile> add ./dist/dsh-safety-memory-1.5.2.tgz
+dsh plugin --profile <你的profile> add ./dist/dsh-safety-memory-1.5.3.tgz
 ```
 
 安装后重启 DSH，或在 profile 的 `cordis.patch.yml` 里保存一次改动触发重载。

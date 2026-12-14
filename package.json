@@ -1,6 +1,6 @@
 {
   "name": "dsh-safety-memory",
-  "version": "1.5.2",
+  "version": "1.5.3",
   "description": "Inject live-editable safety rules and a project-memory workflow into every DSH conversation.",
   "author": "Eu",
   "license": "MIT",
@@ -33,7 +33,7 @@
   "icon": "assets/icon.svg",
   "engines": {
     "node": ">=20",
-    "dsh": ">=0.2.1-rc.3 <0.3.0-0"
+    "dsh": "^0.3.0-rc.1"
   },
   "keywords": [
     "dsh",
@@ -56,6 +56,7 @@
     "client": {
       "platform": "web",
       "inject": [
+        "@deepseek-ai/dsh-api-session-controller",
         "@deepseek-ai/dsh-api-workspace-controller",
         "@deepseek-ai/dsh-client-ui-workspace"
       ]

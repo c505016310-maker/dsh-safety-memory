@@ -76,9 +76,9 @@ if (ruleSection === undefined || workflowSection === undefined) {
   process.exit(1);
 }
 
-const rules = ruleSection.text({ agent: { session } });
-const workflow = workflowSection.text({ agent: { session } });
-const masterText = masterSection?.text({ agent: { session } }) ?? '';
+const rules = ruleSection.text({ session });
+const workflow = workflowSection.text({ session });
+const masterText = masterSection?.text({ session }) ?? '';
 
 if (asJson) {
   console.log(JSON.stringify({

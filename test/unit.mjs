@@ -59,7 +59,7 @@ assert.equal(sections[0].name, 'safety-memory:rules');
 assert.equal(sections[0].interpolate, false);
 assert.equal(sections[1].name, 'safety-memory:workflow');
 
-const context = { agent: { session: { id: 'session-test-1' } } };
+const context = { session: { id: 'session-test-1', header: {} } };
 
 // Before any agent/created event: ongoing + no MEMO.
 let rules = sections[0].text(context);
@@ -281,7 +281,7 @@ assert.equal(masterSection.name, 'safety-memory:master');
 assert.equal(masterSection.order, 40);
 assert.ok(fs.existsSync(path.join(masterDataDir, 'CONTROL.md')), 'CONTROL.md is seeded');
 
-const masterContext = { agent: { session: { id: 'session-master-1' } } };
+const masterContext = { session: { id: 'session-master-1', header: {} } };
 let masterText = masterSection.text(masterContext);
 assert.ok(Buffer.byteLength(masterText, 'utf8') <= 1024, 'master summary stays within 1 KiB');
 for (const id of ['alpha', 'beta', 'gamma', 'delta', 'epsilon']) {
@@ -350,25 +350,25 @@ const third = makeCtx();
 third.setCwd(project2);
 plugin.apply(third.ctx, { dataDir, maxBytes: 65536 });
 third.ctx.emit('agent/created', { agent: { session: { id: 'session-test-1' } }, source: 'startup' });
-const reloadedWorkflow = third.sections[1].text({ agent: { session: { id: 'session-test-1' } } });
+const reloadedWorkflow = third.sections[1].text({ session: { id: 'session-test-1', header: {} } });
 assert.ok(!reloadedWorkflow.includes('### 本会话状态：新会话 / 启动模式'), 'reloaded plugin keeps established session out of startup mode');
 
 // A genuinely new session id still gets startup mode.
 third.ctx.emit('agent/created', { agent: { session: { id: 'session-test-2' } }, source: 'startup' });
-const newWorkflow = third.sections[1].text({ agent: { session: { id: 'session-test-2' } } });
+const newWorkflow = third.sections[1].text({ session: { id: 'session-test-2', header: {} } });
 assert.match(newWorkflow, /### 本会话状态：新会话 \/ 启动模式/, 'new session id gets startup mode');
 
 // A delegated subagent never gets the user-facing startup protocol.
 const subagent = { session: { id: 'subagent-test-1', header: { origin: 'subagent', parentSession: 'session-test-2' } } };
 third.ctx.emit('agent/created', { agent: subagent, source: 'startup' });
-const subagentWorkflow = third.sections[1].text({ agent: subagent });
+const subagentWorkflow = third.sections[1].text({ session: subagent.session });
 assert.match(subagentWorkflow, /子代理/);
 assert.ok(!subagentWorkflow.includes('### 本会话状态：新会话 / 启动模式'));
 
 fs.rmSync(project2, { recursive: true, force: true });
 fs.rmSync(masterDataDir, { recursive: true, force: true });
 
-// --- client half: follow an archived source Session to its handoff successor ---
+// --- client half: follow a handoff to its successor Session ---
 const clientPath = path.join(import.meta.dirname, '..', 'lib', 'client.js');
 let registration;
 globalThis.window = { __ModuleLoader__: { load(entry) { registration = entry; } } };
@@ -378,72 +378,66 @@ const clientModule = registration.factory(() => {
   throw new Error('the client bundle must not require any module');
 });
 assert.equal(typeof clientModule.apply, 'function');
-assert.deepEqual(clientModule.inject, ['workspaces', 'uiWorkspace']);
+assert.deepEqual(clientModule.inject, ['sessions', 'uiWorkspace']);
 assert.equal(typeof clientModule.pickFollowTarget, 'function');
 
-const workspace = (workspaceId, sessionIds) => ({ workspaceId, sessionIds });
-const snapshot = (items, archivedSessionIds = []) => ({ items, archivedSessionIds, pinnedSessionIds: [] });
+const row = (sessionId, cwd, origin) => ({ sessionId, cwd, origin });
+const rows = (items) => new Map(items.map((item) => [item.sessionId, item]));
 const now = Date.now();
 
-// handoff: the successor joins the source Workspace, then the source is archived.
-let added = new Map([['old', { workspaceId: 'dsm', at: 0 }]]);
-added.set('new', { workspaceId: 'dsm', at: now - 1000 });
+// handoff: the successor appears in the same directory, then the source leaves.
+let previous = rows([row('new', 'D:\\DSH\\dsm'), row('old', 'D:\\DSH\\dsm')]);
+let current = rows([row('new', 'D:\\DSH\\dsm')]);
+let firstSeen = new Map([['old', { at: 0 }], ['new', { at: now - 1000 }]]);
 assert.equal(
-  clientModule.pickFollowTarget(
-    snapshot([workspace('dsm', ['old'])]),
-    snapshot([workspace('dsm', ['new', 'old'])], ['old']),
-    added,
-    now,
-  ),
+  clientModule.pickFollowTarget(previous, current, firstSeen, now),
   'new',
-  'an archived Session is followed by the Session that just joined its Workspace',
+  'a just-disappeared Session is followed by a same-directory successor',
 );
 
 // A manual archive with no fresh sibling does not move the view.
-let manual = new Map([['old', { workspaceId: 'dsm', at: 0 }], ['older', { workspaceId: 'dsm', at: 0 }]]);
+previous = rows([row('old', 'D:\\DSH\\dsm'), row('older', 'D:\\DSH\\dsm')]);
+current = rows([row('older', 'D:\\DSH\\dsm')]);
+firstSeen = new Map([['old', { at: 0 }], ['older', { at: 0 }]]);
 assert.equal(
-  clientModule.pickFollowTarget(
-    snapshot([workspace('dsm', ['older', 'old'])]),
-    snapshot([workspace('dsm', ['older', 'old'])], ['old']),
-    manual,
-    now,
-  ),
+  clientModule.pickFollowTarget(previous, current, firstSeen, now),
   undefined,
   'archiving an old Session without a fresh sibling is ignored',
 );
 
-// A sibling in another Workspace, or outside the window, is not the successor.
-added = new Map([['old', { workspaceId: 'dsm', at: 0 }], ['elsewhere', { workspaceId: 'help', at: now - 1000 }]]);
+// A Session in another directory, or outside the window, is not the successor.
+firstSeen = new Map([['old', { at: 0 }], ['elsewhere', { at: now - 1000 }]]);
+current = rows([row('elsewhere', 'D:\\Work\\help')]);
 assert.equal(
-  clientModule.pickFollowTarget(
-    snapshot([workspace('dsm', ['old']), workspace('help', ['elsewhere'])]),
-    snapshot([workspace('dsm', ['old']), workspace('help', ['elsewhere'])], ['old']),
-    added,
-    now,
-  ),
+  clientModule.pickFollowTarget(previous, current, firstSeen, now),
   undefined,
-  'a Session in another Workspace is not the successor',
+  'a Session in another directory is not the successor',
 );
-added = new Map([['old', { workspaceId: 'dsm', at: 0 }], ['stale', { workspaceId: 'dsm', at: 0 }]]);
+firstSeen = new Map([['old', { at: 0 }], ['stale', { at: now - 300000 }]]);
+current = rows([row('stale', 'D:\\DSH\\dsm')]);
 assert.equal(
-  clientModule.pickFollowTarget(
-    snapshot([workspace('dsm', ['stale', 'old'])]),
-    snapshot([workspace('dsm', ['stale', 'old'])], ['old']),
-    added,
-    now,
-  ),
+  clientModule.pickFollowTarget(previous, current, firstSeen, now),
   undefined,
   'a sibling that joined outside the follow window is not the successor',
 );
 
-// apply() only reacts to the archive: startup sessions are never followed.
-let current = snapshot([workspace('dsm', ['old'])]);
+// A delegated Session is never a handoff successor.
+firstSeen = new Map([['old', { at: 0 }], ['sub', { at: now - 1000 }]]);
+current = rows([row('sub', 'D:\\DSH\\dsm', 'subagent')]);
+assert.equal(
+  clientModule.pickFollowTarget(previous, current, firstSeen, now),
+  undefined,
+  'a delegated Session is not a handoff successor',
+);
+
+// apply() only reacts to the follow pattern: startup Sessions are never followed.
+let state = { ids: ['old'], byId: { old: row('old', 'D:\\DSH\\dsm') } };
 const opened = [];
 const listeners = [];
 const fakeCtx = {
   get(name) {
-    if (name === 'workspaces') {
-      return { list: { getSnapshot: () => current, subscribe: (fn) => { listeners.push(fn); return () => {}; } } };
+    if (name === 'sessions') {
+      return { list: { getSnapshot: () => state, subscribe: (fn) => { listeners.push(fn); return () => {}; } } };
     }
     if (name === 'uiWorkspace') return { openSession: (id) => { opened.push(id); } };
     return undefined;
@@ -452,12 +446,12 @@ const fakeCtx = {
 };
 clientModule.apply(fakeCtx);
 assert.deepEqual(opened, [], 'the startup snapshot opens nothing');
-current = snapshot([workspace('dsm', ['new', 'old'])]);
+state = { ids: ['new', 'old'], byId: { new: row('new', 'D:\\DSH\\dsm'), old: row('old', 'D:\\DSH\\dsm') } };
 for (const listener of listeners) listener();
-assert.deepEqual(opened, [], 'joining a Workspace alone opens nothing');
-current = snapshot([workspace('dsm', ['new', 'old'])], ['old']);
+assert.deepEqual(opened, [], 'joining the visible list alone opens nothing');
+state = { ids: ['new'], byId: { new: row('new', 'D:\\DSH\\dsm') } };
 for (const listener of listeners) listener();
-assert.deepEqual(opened, ['new'], 'archiving the source after the join opens the successor');
+assert.deepEqual(opened, ['new'], 'losing the source Session opens the same-directory successor');
 delete globalThis.window;
 
 fs.rmSync(dataDir, { recursive: true, force: true });
