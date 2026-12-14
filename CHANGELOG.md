@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.6.1 — 2026-12-14
 
 - A handoff no longer leaves the carried original task behind. After the successor Session's carry is written, the source Session's `handoffs/tasks/<sessionId>.json` is deleted; a Session's carry is also deleted when that Session is archived (`workspace/session-archived`, so manual archiving counts too). Wrapping up a unit therefore leaves at most the current Session's carry instead of one file per hop.
 
