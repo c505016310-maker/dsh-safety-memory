@@ -11,8 +11,13 @@ function makeCtx() {
   const sections = [];
   const disposers = [];
   const services = new Map();
+  const logs = [];
   const ctx = {
-    logger: { info() {}, warn() {}, error() {} },
+    logger: {
+      info(...args) { logs.push(String(args[0])); },
+      warn(...args) { logs.push(String(args[0])); },
+      error(...args) { logs.push(String(args[0])); },
+    },
     effect(fn) {
       const dispose = fn();
       if (typeof dispose === 'function') disposers.push(dispose);
@@ -22,10 +27,13 @@ function makeCtx() {
       const list = handlers.get(event) ?? [];
       list.push(callback);
       handlers.set(event, list);
-      return () => {};
+      return () => {
+        const current = handlers.get(event) ?? [];
+        handlers.set(event, current.filter((entry) => entry !== callback));
+      };
     },
-    emit(event, payload) {
-      for (const callback of handlers.get(event) ?? []) callback(payload);
+    emit(event, ...args) {
+      for (const callback of [...(handlers.get(event) ?? [])]) callback(...args);
     },
     get(name) {
       if (name === 'workingDirectory') return { get: () => cwd };
@@ -39,12 +47,12 @@ function makeCtx() {
     },
   };
   let cwd = null;
-  return { ctx, sections, setCwd(value) { cwd = value; }, setService(name, value) { services.set(name, value); }, handlers, disposers };
+  return { ctx, sections, logs, setCwd(value) { cwd = value; }, setService(name, value) { services.set(name, value); }, handlers, disposers };
 }
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-safety-memory-'));
 const project = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-safety-memory-project-'));
-const { ctx, sections, setCwd, setService } = makeCtx();
+const { ctx, sections, logs, setCwd, setService } = makeCtx();
 setCwd(project);
 
 plugin.apply(ctx, { dataDir, maxBytes: 65536 });
@@ -152,11 +160,13 @@ setService('sessionController', {
 });
 
 const agent = { session: { id: 'session-test-1' } };
+let concluded = false;
 const handed = await handoff.execute(
   { completed: '加了 handoff 工具', evidence: 'lib/index.js 单测通过', next: '跑真机验证', unfinished: '客户端聚焦没做' },
-  { agent },
+  { agent, concludeTurn() { concluded = true; } },
 );
 assert.match(handed, /已交接：新会话 session-new-1/);
+assert.equal(concluded, true, 'handoff concludes the source turn so the archived Session ends cleanly');
 assert.equal(newSessions.length, 1, 'one new Session');
 assert.equal(newSessions[0].workspaceId, 'workspace-1', 'new Session joins the source Session Workspace');
 assert.equal(newSessions[0].cwd, undefined, 'workspaceId and cwd are exclusive');
@@ -164,10 +174,18 @@ assert.equal(prompts.length, 1, 'the resume prompt is delivered once');
 assert.equal(prompts[0].mode, 'queue');
 assert.equal(prompts[0].sessionId, 'session-new-1');
 assert.match(prompts[0].content[0].text, /交接文件：/);
-assert.match(handed, /旧会话已归档/);
+assert.match(handed, /本轮结束后自动归档/);
+assert.equal(archived.length, 0, 'archiving waits until the source turn has ended');
+ctx.emit('session/event', { id: 'session-unrelated' }, { type: 'turn/end', data: { turn: 1 } });
+assert.equal(archived.length, 0, 'another Session ending its turn does not archive the source');
+ctx.emit('session/event', { id: 'session-test-1' }, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } });
+await new Promise((resolve) => setImmediate(resolve));
 assert.equal(archived.length, 1, 'the source session is archived once');
 assert.equal(archived[0].sessionId, 'session-test-1');
 assert.equal(archived[0].options.stopActivity, true, 'archiving stops the source session work');
+ctx.emit('session/event', { id: 'session-test-1' }, { type: 'turn/end', data: { turn: 2 } });
+await new Promise((resolve) => setImmediate(resolve));
+assert.equal(archived.length, 1, 'a later turn/end does not archive the source twice');
 
 const handoffDir = path.join(dataDir, 'handoffs');
 const handoffFiles = fs.readdirSync(handoffDir).filter((name) => name.endsWith('.md'));
@@ -222,8 +240,11 @@ const unarchived = await handoff.execute(
   { agent: { session: { id: 'session-test-4' } } },
 );
 assert.match(unarchived, /已交接：新会话 session-new-4/);
-assert.match(unarchived, /旧会话归档失败/, 'archive failure is reported, not thrown');
+assert.match(unarchived, /本轮结束后自动归档/, 'the archive is deferred until the turn ends');
 assert.equal(laterRequests[0].cwd, project, 'without a Workspace the new Session opens in the same directory');
+ctx.emit('session/event', { id: 'session-test-4' }, { type: 'turn/end', data: { turn: 1 } });
+await new Promise((resolve) => setImmediate(resolve));
+assert.ok(logs.some((line) => line.includes('旧会话自动归档失败')), 'an archive failure is logged instead of thrown');
 
 // Handoff carries the user's original task verbatim: the first user message by
 // default, the carry inherited through earlier handoffs next, and an explicit

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Handoff no longer lets the handoff resume prompt pose as the original task. A `task` override, an inherited carry, or a first user message that is actually the resume envelope (`继续这个工作目录的工作：…` with a `## 原始任务（逐字）` section) is unwrapped to the task it contains, so a model copying the resume prompt into `task` cannot nest the old task into every later Session; a polluted carry left by an earlier version self-heals on the next hop. The `task` parameter description now tells the model to pass it only when the user actually switches tasks mid-session.
+- A handoff now archives the source Session after its turn ends instead of while the handoff tool call is still in flight. Previously `stopActivity` cancelled the running turn during the call, so the archived transcript ended with `Error: tool call aborted` and the wrap-up looked failed even though the handoff file, the new Session, and the carry cleanup had all succeeded. The tool result is now recorded as a success, the turn is concluded at that step (`concludeTurn`), and archiving happens on `turn/end` (still with `stopActivity`, so queued work is cleared). An archive failure is logged instead of reported in the tool result.
 
 ## 1.6.1 — 2026-12-14
 
