@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- A handoff now hands the successor Session the current Session's latest user task instead of the chain's first task forever. The `task` override still wins; otherwise the latest user-typed message is used (resume envelopes, `<system-reminder>` messages and background-job notices are skipped), and the previous hop's carry is only a fallback when the Session received no new user request. Task headings are now `## 当前任务（逐字）` (older `## 原始任务（逐字）` envelopes are still unwrapped). The resume prompt and memory workflow tell the model to keep a finished old task as one line `已完成：…` in `MEMO.md` / `LOG.md` instead of passing it along.
+- A handoff now hands the successor Session the current Session's latest user task instead of the chain's first task forever. The `task` override wins, and the parameter is now required in the tool schema with a current-task description; otherwise the latest user-typed message is used (resume envelopes, `<system-reminder>` messages and background-job notices are skipped), and the previous hop's carry is only a fallback when the Session received no new user request. Task headings are now `## 当前任务（逐字）` (older `## 原始任务（逐字）` envelopes are still unwrapped). The resume prompt and memory workflow tell the model to keep a finished old task as one line `已完成：…` in `MEMO.md` / `LOG.md` instead of passing it along.
 
 ## 1.6.2 — 2026-12-14
 
