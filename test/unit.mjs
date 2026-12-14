@@ -225,6 +225,48 @@ assert.match(unarchived, /已交接：新会话 session-new-4/);
 assert.match(unarchived, /旧会话归档失败/, 'archive failure is reported, not thrown');
 assert.equal(laterRequests[0].cwd, project, 'without a Workspace the new Session opens in the same directory');
 
+// Handoff carries the user's original task verbatim: the first user message by
+// default, the carry inherited through earlier handoffs next, and an explicit
+// override last.
+assert.equal(typeof handoff.parameters.properties.task, 'object', 'handoff accepts an optional task override');
+const taskPrompts = [];
+setService('sessionController', {
+  async create() { return { sessionId: 'session-new-task-1' }; },
+  async prompt(request) { taskPrompts.push(request); return { accepted: true }; },
+});
+setService('workspaceRegistry', { async archiveSession() {} });
+const taskSession = {
+  id: 'session-task-1',
+  ownEvents() {
+    return [
+      { type: 'turn/start', data: { turn: 1 } },
+      { type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '把 README 的兼容性行修正并发 1.5.4，不要改 lib/' }] } },
+    ];
+  },
+};
+await handoff.execute({ completed: 'a', evidence: 'b', next: 'c' }, { agent: { session: taskSession } });
+assert.match(taskPrompts[0].content[0].text, /## 原始任务（逐字）\n把 README/);
+const taskMd = fs.readdirSync(handoffDir).filter((name) => name.endsWith('.md'))
+  .map((name) => fs.readFileSync(path.join(handoffDir, name), 'utf8'))
+  .find((text) => text.includes('把 README'));
+assert.match(taskMd ?? '', /## 原始任务（逐字）\n把 README/, 'the handoff file carries the verbatim task');
+
+// A second hop inherits the carry, not its own resume prompt.
+fs.mkdirSync(path.join(handoffDir, 'tasks'), { recursive: true });
+fs.writeFileSync(path.join(handoffDir, 'tasks', 'session-task-2.json'), JSON.stringify({ task: '原始任务：发布 1.5.4', fromSessionId: 'session-task-1', createdAt: 'now' }));
+setService('sessionController', {
+  async create() { return { sessionId: 'session-new-task-2' }; },
+  async prompt(request) { taskPrompts.push(request); return { accepted: true }; },
+});
+await handoff.execute({ completed: 'x', evidence: 'y', next: 'z' }, {
+  agent: { session: { id: 'session-task-2', ownEvents() { return [{ type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: '继续这个工作目录的工作：D:\\DSH\\dsm' }] } }]; } } },
+});
+assert.ok(taskPrompts[1].content[0].text.includes('原始任务：发布 1.5.4'), 'the next hop inherits the original task');
+
+// An explicit override wins over both.
+await handoff.execute({ completed: 'x', evidence: 'y', next: 'z', task: '新任务：修 A' }, { agent: { session: { id: 'session-task-3' } } });
+assert.ok(taskPrompts[2].content[0].text.includes('新任务：修 A'), 'the task override wins');
+
 // Soft budget warning fires for an oversized MEMO and never rewrites it.
 const bigMemo = ['# MEMO', ...Array.from({ length: 45 }, (_, i) => `- 第 ${i + 1} 行 ${'x'.repeat(60)}`)].join('\n');
 fs.writeFileSync(path.join(project, 'MEMO.md'), bigMemo);

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `handoff` now carries the user's original task verbatim across sessions. It reads the Session's first `user/message` (via `session.ownEvents()`), inherits that text through later hops (`handoffs/tasks/<newSessionId>.json`), and writes it into both the handoff file (`## 原始任务（逐字）`) and the resume prompt delivered to the next Session; an optional `task` argument overrides it when the user switches tasks mid-session. The next Session no longer starts from the model's paraphrase of the task.
+
 ## 1.5.4 — 2026-12-14
 
 - The shipped package's README now declares the DSH 0.3 range (`^0.3.0-rc.1`) instead of the stale `>=0.2.1-rc.3 <0.3.0-0` that 1.5.3's tarball carried, and its install URLs point at `v1.5.4`. The repository README was already fixed in `56e650c`; this release carries that fix into the published artifact. No runtime changes.
