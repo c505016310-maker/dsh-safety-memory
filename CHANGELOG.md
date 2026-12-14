@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.4 — 2026-12-14
+
+- The shipped package's README now declares the DSH 0.3 range (`^0.3.0-rc.1`) instead of the stale `>=0.2.1-rc.3 <0.3.0-0` that 1.5.3's tarball carried, and its install URLs point at `v1.5.4`. The repository README was already fixed in `56e650c`; this release carries that fix into the published artifact. No runtime changes.
+
 ## 1.5.3 — 2026-12-14
 
 - DSH 0.3.0-rc.1 compatibility: `engines.dsh` is now `^0.3.0-rc.1`. Prompt sections read the Session from the 0.3 assemble context (`context.session`) instead of the removed `context.agent` field, and `handoff` registers through the 0.3 ToolRegistry API, where registration-time `when` no longer exists. The tool is now visible to subagents, but `execute()` still refuses them, so the old guard stays in force without the removed option.
