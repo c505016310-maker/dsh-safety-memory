@@ -280,7 +280,7 @@ cordis.patch.yml  bundle patch
 
 ## 兼容性
 
-- DSH：`>=0.2.1-rc.3 <0.3.0-0`
+- DSH：`^0.3.0-rc.1`（0.2.x 请用 1.5.2）
 - Node：`>=20`
 
 ---
