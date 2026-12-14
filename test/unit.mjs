@@ -420,67 +420,133 @@ const clientModule = registration.factory(() => {
   throw new Error('the client bundle must not require any module');
 });
 assert.equal(typeof clientModule.apply, 'function');
-assert.deepEqual(clientModule.inject, ['sessions', 'uiWorkspace']);
+assert.deepEqual(clientModule.inject, ['sessions', 'workspaces', 'uiWorkspace']);
 assert.equal(typeof clientModule.pickFollowTarget, 'function');
 
-const row = (sessionId, cwd, origin) => ({ sessionId, cwd, origin });
+const row = (sessionId, cwd, extra) => ({ sessionId, cwd, ...extra });
 const rows = (items) => new Map(items.map((item) => [item.sessionId, item]));
+const workspace = (sessionIds, archivedSessionIds = [], path = 'D:\\DSH\\dsm') => ({
+  items: [{ workspaceId: 'w', path, title: 'dsm', sessionIds }],
+  archivedSessionIds,
+  pinnedSessionIds: [],
+  state: 'idle',
+  phase: 'ready',
+  error: null,
+});
 const now = Date.now();
 
-// handoff: the successor appears in the same directory, then the source leaves.
-let previous = rows([row('new', 'D:\\DSH\\dsm'), row('old', 'D:\\DSH\\dsm')]);
-let current = rows([row('new', 'D:\\DSH\\dsm')]);
+// handoff: the successor joins the same Workspace, then the source is archived.
 let firstSeen = new Map([['old', { at: 0 }], ['new', { at: now - 1000 }]]);
 assert.equal(
-  clientModule.pickFollowTarget(previous, current, firstSeen, now),
+  clientModule.pickFollowTarget(
+    workspace(['new', 'old'], ['old']),
+    rows([row('new', 'D:\\DSH\\dsm'), row('old', 'D:\\DSH\\dsm')]),
+    'old',
+    firstSeen,
+    now,
+  ),
   'new',
-  'a just-disappeared Session is followed by a same-directory successor',
+  'archiving the reviewed Session follows its fresh same-Workspace sibling',
 );
 
 // A manual archive with no fresh sibling does not move the view.
-previous = rows([row('old', 'D:\\DSH\\dsm'), row('older', 'D:\\DSH\\dsm')]);
-current = rows([row('older', 'D:\\DSH\\dsm')]);
 firstSeen = new Map([['old', { at: 0 }], ['older', { at: 0 }]]);
 assert.equal(
-  clientModule.pickFollowTarget(previous, current, firstSeen, now),
+  clientModule.pickFollowTarget(
+    workspace(['old', 'older'], ['old']),
+    rows([row('old', 'D:\\DSH\\dsm'), row('older', 'D:\\DSH\\dsm')]),
+    'old',
+    firstSeen,
+    now,
+  ),
   undefined,
   'archiving an old Session without a fresh sibling is ignored',
 );
 
 // A Session in another directory, or outside the window, is not the successor.
 firstSeen = new Map([['old', { at: 0 }], ['elsewhere', { at: now - 1000 }]]);
-current = rows([row('elsewhere', 'D:\\Work\\help')]);
 assert.equal(
-  clientModule.pickFollowTarget(previous, current, firstSeen, now),
+  clientModule.pickFollowTarget(
+    workspace(['old', 'elsewhere'], ['old']),
+    rows([row('old', 'D:\\DSH\\dsm'), row('elsewhere', 'D:\\Work\\help')]),
+    'old',
+    firstSeen,
+    now,
+  ),
   undefined,
   'a Session in another directory is not the successor',
 );
 firstSeen = new Map([['old', { at: 0 }], ['stale', { at: now - 300000 }]]);
-current = rows([row('stale', 'D:\\DSH\\dsm')]);
 assert.equal(
-  clientModule.pickFollowTarget(previous, current, firstSeen, now),
+  clientModule.pickFollowTarget(
+    workspace(['old', 'stale'], ['old']),
+    rows([row('old', 'D:\\DSH\\dsm'), row('stale', 'D:\\DSH\\dsm')]),
+    'old',
+    firstSeen,
+    now,
+  ),
   undefined,
   'a sibling that joined outside the follow window is not the successor',
 );
 
 // A delegated Session is never a handoff successor.
 firstSeen = new Map([['old', { at: 0 }], ['sub', { at: now - 1000 }]]);
-current = rows([row('sub', 'D:\\DSH\\dsm', 'subagent')]);
 assert.equal(
-  clientModule.pickFollowTarget(previous, current, firstSeen, now),
+  clientModule.pickFollowTarget(
+    workspace(['old', 'sub'], ['old']),
+    rows([row('old', 'D:\\DSH\\dsm'), row('sub', 'D:\\DSH\\dsm', { origin: 'subagent' })]),
+    'old',
+    firstSeen,
+    now,
+  ),
   undefined,
   'a delegated Session is not a handoff successor',
 );
 
-// apply() only reacts to the follow pattern: startup Sessions are never followed.
-let state = { ids: ['old'], byId: { old: row('old', 'D:\\DSH\\dsm') } };
+// An archived sibling is never a successor.
+firstSeen = new Map([['old', { at: 0 }], ['new', { at: now - 1000 }]]);
+assert.equal(
+  clientModule.pickFollowTarget(
+    workspace(['old', 'new'], ['old', 'new']),
+    rows([row('old', 'D:\\DSH\\dsm'), row('new', 'D:\\DSH\\dsm')]),
+    'old',
+    firstSeen,
+    now,
+  ),
+  undefined,
+  'an archived sibling is not the successor',
+);
+
+// A Workspace-less source still follows by working directory.
+assert.equal(
+  clientModule.pickFollowTarget(
+    { items: [], archivedSessionIds: ['old'], pinnedSessionIds: [] },
+    rows([row('old', 'D:\\DSH\\dsm'), row('new', 'D:\\DSH\\dsm')]),
+    'old',
+    firstSeen,
+    now,
+  ),
+  'new',
+  'a Workspace-less source follows a same-directory successor',
+);
+
+// apply() reacts only to the archive of the Session the main view held.
+const mainRow = (sessionId, cwd, mainView) => ({
+  sessionId,
+  cwd,
+  retainedBy: mainView === undefined ? {} : { mainView },
+});
+let sessionState = { ids: ['cur'], byId: { cur: mainRow('cur', 'D:\\DSH\\dsm', 1) } };
+let workspaceState = workspace(['cur']);
 const opened = [];
-const listeners = [];
+const sessionListeners = [];
+const workspaceListeners = [];
 const fakeCtx = {
   get(name) {
     if (name === 'sessions') {
-      return { list: { getSnapshot: () => state, subscribe: (fn) => { listeners.push(fn); return () => {}; } } };
+      return { list: { getSnapshot: () => sessionState, subscribe: (fn) => { sessionListeners.push(fn); return () => {}; } } };
     }
+    if (name === 'workspaces') return { list: { getSnapshot: () => workspaceState, subscribe: (fn) => { workspaceListeners.push(fn); return () => {}; } } };
     if (name === 'uiWorkspace') return { openSession: (id) => { opened.push(id); } };
     return undefined;
   },
@@ -488,12 +554,52 @@ const fakeCtx = {
 };
 clientModule.apply(fakeCtx);
 assert.deepEqual(opened, [], 'the startup snapshot opens nothing');
-state = { ids: ['new', 'old'], byId: { new: row('new', 'D:\\DSH\\dsm'), old: row('old', 'D:\\DSH\\dsm') } };
-for (const listener of listeners) listener();
-assert.deepEqual(opened, [], 'joining the visible list alone opens nothing');
-state = { ids: ['new'], byId: { new: row('new', 'D:\\DSH\\dsm') } };
-for (const listener of listeners) listener();
-assert.deepEqual(opened, ['new'], 'losing the source Session opens the same-directory successor');
+sessionState = {
+  ids: ['next', 'cur'],
+  byId: { cur: mainRow('cur', 'D:\\DSH\\dsm', 1), next: mainRow('next', 'D:\\DSH\\dsm') },
+};
+workspaceState = workspace(['next', 'cur']);
+for (const listener of sessionListeners) listener();
+for (const listener of workspaceListeners) listener();
+assert.deepEqual(opened, [], 'joining the Workspace alone opens nothing');
+workspaceState = workspace(['next', 'cur'], ['cur']);
+for (const listener of workspaceListeners) listener();
+assert.deepEqual(opened, ['next'], 'archiving the reviewed Session opens its same-Workspace successor');
+
+// A manual archive of a Session the main view did not hold is ignored.
+const opened2 = [];
+const sessionListeners2 = [];
+const workspaceListeners2 = [];
+let sessionState2 = {
+  ids: ['cur2', 'old'],
+  byId: { cur2: mainRow('cur2', 'D:\\DSH\\dsm', 1), old: mainRow('old', 'D:\\DSH\\dsm') },
+};
+let workspaceState2 = workspace(['cur2', 'old']);
+clientModule.apply({
+  get(name) {
+    if (name === 'sessions') {
+      return { list: { getSnapshot: () => sessionState2, subscribe: (fn) => { sessionListeners2.push(fn); return () => {}; } } };
+    }
+    if (name === 'workspaces') return { list: { getSnapshot: () => workspaceState2, subscribe: (fn) => { workspaceListeners2.push(fn); return () => {}; } } };
+    if (name === 'uiWorkspace') return { openSession: (id) => { opened2.push(id); } };
+    return undefined;
+  },
+  effect(fn) { return fn(); },
+});
+sessionState2 = {
+  ids: ['next2', 'cur2', 'old'],
+  byId: {
+    cur2: mainRow('cur2', 'D:\\DSH\\dsm', 1),
+    old: mainRow('old', 'D:\\DSH\\dsm'),
+    next2: mainRow('next2', 'D:\\DSH\\dsm'),
+  },
+};
+workspaceState2 = workspace(['next2', 'cur2', 'old']);
+for (const listener of sessionListeners2) listener();
+for (const listener of workspaceListeners2) listener();
+workspaceState2 = workspace(['next2', 'cur2', 'old'], ['old']);
+for (const listener of workspaceListeners2) listener();
+assert.deepEqual(opened2, [], 'archiving a Session the main view did not hold never moves the view');
 delete globalThis.window;
 
 fs.rmSync(dataDir, { recursive: true, force: true });
