@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.6.0 — 2026-12-14
 
 - `handoff` now carries the user's original task verbatim across sessions. It reads the Session's first `user/message` (via `session.ownEvents()`), inherits that text through later hops (`handoffs/tasks/<newSessionId>.json`), and writes it into both the handoff file (`## 原始任务（逐字）`) and the resume prompt delivered to the next Session; an optional `task` argument overrides it when the user switches tasks mid-session. The next Session no longer starts from the model's paraphrase of the task.
 - The client follow now works on DSH 0.3.0: it watches `ctx.workspaces.list` for the currently viewed Session entering `archivedSessionIds` (the Session catalog keeps archived rows, so the 1.5.3 follow, which waited for the row to disappear, never fired and the page fell back to the empty "no Workspace" view). It picks the newest same-Workspace Session that joined within 120 seconds, opens it with `uiWorkspace.openSession`, and ignores archives of Sessions the main view did not hold, startup rows, delegated Sessions, and archived siblings.
