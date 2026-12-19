@@ -104,6 +104,7 @@ assert.match(workflow, /上下文预算：已用 32%/, 'context pressure at 32% 
 assert.match(workflow, /硬停线/, '32% crosses the hard-stop line');
 assert.match(workflow, /只许收尾/, 'the hard stop narrows this turn to wrapping up');
 assert.match(workflow, /`handoff`/, 'even the hard stop points at handoff');
+assert.match(workflow, /最终答复全文写进助手消息正文/, 'the hard stop carries the final reply into the successor Session');
 setService('tokenMeter', {
   contextPressure: () => ({ pressureTokens: 60000, contextWindow: 500000 }),
 });
@@ -143,6 +144,8 @@ assert.equal(toolDefs.length, 1, 'handoff tool registers once the tools registry
 const handoff = toolDefs[0];
 assert.equal(handoff.name, 'handoff');
 assert.deepEqual(handoff.parameters.required, ['completed', 'evidence', 'next', 'task']);
+assert.equal(typeof handoff.parameters.properties.reply, 'object', 'handoff accepts an optional reply fallback');
+assert.match(handoff.description, /最终答复全文/, 'the tool description asks for the final reply in the message body');
 
 const newSessions = [];
 const archived = [];
@@ -159,7 +162,31 @@ setService('sessionController', {
   },
 });
 
-const agent = { session: { id: 'session-test-1' } };
+const agent = {
+  session: {
+    id: 'session-test-1',
+    ownEvents() {
+      return [
+        { type: 'turn/start', data: { turn: 1 } },
+        {
+          type: 'assistant/message',
+          data: {
+            turn: 1,
+            step: 1,
+            message: {
+              role: 'assistant',
+              content: [
+                { type: 'reasoning', text: 'internal reasoning must not leak' },
+                { type: 'text', text: '给用户的最终答复正文\n第二行' },
+                { type: 'tool-call', id: 'call_handoff_1', name: 'handoff', arguments: '{}' },
+              ],
+            },
+          },
+        },
+      ];
+    },
+  },
+};
 let concluded = false;
 const handed = await handoff.execute(
   { completed: '加了 handoff 工具', evidence: 'lib/index.js 单测通过', next: '跑真机验证', unfinished: '客户端聚焦没做' },
@@ -174,6 +201,10 @@ assert.equal(prompts.length, 1, 'the resume prompt is delivered once');
 assert.equal(prompts[0].mode, 'queue');
 assert.equal(prompts[0].sessionId, 'session-new-1');
 assert.match(prompts[0].content[0].text, /交接文件：/);
+assert.match(prompts[0].content[0].text, /## 上一会话最终答复（原文，已展示给用户）\n给用户的最终答复正文\n第二行/, 'the final reply is carried verbatim into the successor prompt');
+assert.ok(!prompts[0].content[0].text.includes('internal reasoning'), 'reasoning is not carried as the final reply');
+assert.match(prompts[0].content[0].text, /不要整段重发/, 'the successor is told not to repeat the delivered reply');
+assert.match(handed, /最终答复已带入新会话首屏/);
 assert.match(handed, /本轮结束后自动归档/);
 assert.equal(archived.length, 0, 'archiving waits until the source turn has ended');
 ctx.emit('session/event', { id: 'session-unrelated' }, { type: 'turn/end', data: { turn: 1 } });
@@ -265,8 +296,9 @@ const taskSession = {
     ];
   },
 };
-await handoff.execute({ completed: 'a', evidence: 'b', next: 'c' }, { agent: { session: taskSession } });
+await handoff.execute({ completed: 'a', evidence: 'b', next: 'c', reply: '补交的最终答复' }, { agent: { session: taskSession } });
 assert.match(taskPrompts[0].content[0].text, /## 当前任务（逐字）\n把 README/);
+assert.match(taskPrompts[0].content[0].text, /## 上一会话最终答复（原文，已展示给用户）\n补交的最终答复/, 'an explicit reply fallback is carried when the message text is unavailable');
 const taskMd = fs.readdirSync(handoffDir).filter((name) => name.endsWith('.md'))
   .map((name) => fs.readFileSync(path.join(handoffDir, name), 'utf8'))
   .find((text) => text.includes('把 README'));
