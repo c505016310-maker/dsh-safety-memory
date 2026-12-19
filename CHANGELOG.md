@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (1.6.4 candidate)
+
+- `handoff` now carries the assistant's final reply into the successor Session. The plugin extracts the `text` blocks of the assistant message that invoked `handoff` (reasoning is not included), or falls back to the optional `reply` argument, and writes it verbatim into the resume prompt under `## 上一会话最终答复（原文，已展示给用户）`; the successor is told the reply was already shown and not to resend it. The context-budget hints (warn / handoff / hard stop), the `handoff` tool description, and `defaults/memory-workflow.md` now tell the model to write the final reply in the same assistant message that calls `handoff`. Verified on a real session (2026-12-20): the successor's first `user/message` contained the previous reply verbatim.
+
 ## 1.6.3 — 2026-12-14
 
 - A handoff now hands the successor Session the current Session's latest user task instead of the chain's first task forever. The `task` override wins, and the parameter is now required in the tool schema with a current-task description; otherwise the latest user-typed message is used (resume envelopes, `<system-reminder>` messages and background-job notices are skipped), and the previous hop's carry is only a fallback when the Session received no new user request. Task headings are now `## 当前任务（逐字）` (older `## 原始任务（逐字）` envelopes are still unwrapped). The resume prompt and memory workflow tell the model to keep a finished old task as one line `已完成：…` in `MEMO.md` / `LOG.md` instead of passing it along.
