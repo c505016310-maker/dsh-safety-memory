@@ -29,21 +29,21 @@
   "version": 1,
   "workspaces": [
     {
-      "id": "dsm",
-      "root": "D:\\DSH\\dsm",
+      "id": "project-a",
+      "root": "~/project-a",
       "memoryDir": ".",
       "role": "plugin",
       "preset": "",
       "writeScope": ["lib/", "defaults/", "docs/", "test/"],
       "allowedTools": ["Read", "Edit"],
       "enabled": true,
-      "status": "1.1.0 已发布",
-      "next": "P2 派发",
+      "status": "1.0.0 已发布",
+      "next": "修复 Bug",
       "blocked": ""
     },
     {
-      "id": "help",
-      "root": "D:\\DSH\\help",
+      "id": "ops",
+      "root": "~/ops",
       "role": "ops",
       "enabled": false,
       "status": "项目收口"
@@ -97,7 +97,7 @@ Copy-Item "$DSH_HOME\\safety-memory\\workspaces.json" "$DSH_HOME\\safety-memory\
 ## 本地预览
 
 ```sh
-node preview.mjs --cwd D:\\DSH\\dsm --master
+node preview.mjs --cwd /path/to/project --master
 ```
 
 模拟开启主控后的注入结果；`--data-dir` 可指向临时目录，避免动到真实注册表。

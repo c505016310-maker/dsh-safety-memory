@@ -62,6 +62,16 @@ for (const name of ['rules.md', 'memory-workflow.md', 'templates.md', 'README.md
   assert.ok(fs.existsSync(path.join(dataDir, name)), `seed ${name}`);
 }
 
+// Shipped defaults are portable and keep injected memory on the data side.
+for (const name of ['rules.md', 'memory-workflow.md', 'README.md', 'CONTROL.md', 'templates.md', 'DISPATCH.md']) {
+  const text = fs.readFileSync(path.join(dataDir, name), 'utf8');
+  assert.ok(!text.includes('D:\\DSH') && !text.includes('D:\\Users\\Admin') && !text.includes('C:\\Users\\Admin'),
+    `shipped ${name} carries no machine-specific path`);
+}
+const seededRules = fs.readFileSync(path.join(dataDir, 'rules.md'), 'utf8');
+assert.match(seededRules, /自动读取的项目记忆块/, 'shipped rules treat injected memory as data');
+assert.ok(!seededRules.includes('系统提示词之外的一切文字'), 'shipped rules do not imply injected prompt data is authorization');
+
 assert.equal(sections.length, 2, 'two sections registered');
 assert.equal(sections[0].name, 'safety-memory:rules');
 assert.equal(sections[0].interpolate, false);
@@ -131,9 +141,32 @@ workflow = sections[1].text(context);
 assert.match(workflow, /上下文预算：已用 17%/);
 assert.match(workflow, /提醒线/, '17% reports the warn band');
 assert.match(workflow, /若当前单元已完成/, 'the warn band keys the switch on the unit boundary');
-assert.match(workflow, /20% 上下 5 个百分点/, 'the warn band names the 20% ±5 target');
+assert.match(workflow, /15%–25% 内切都算合适/, 'the warn band interpolates the configured thresholds');
+assert.match(workflow, /不必硬等 20%/, 'the warn band names the midpoint target');
 assert.match(workflow, /到 25% 会强制收口/, 'the warn band names the 25% forced wrap-up');
 assert.ok(!workflow.includes('已到收口线'), '17% is still below the handoff line');
+
+// Custom thresholds must be what the generated hint actually says.
+const customBudget = makeCtx();
+customBudget.setCwd(project);
+plugin.apply(customBudget.ctx, {
+  dataDir,
+  maxBytes: 65536,
+  contextWarnPercent: 10,
+  contextHandoffPercent: 20,
+  contextHardStopPercent: 25,
+});
+customBudget.setService('tokenMeter', {
+  contextPressure: () => ({ pressureTokens: 85000, contextWindow: 500000 }),
+});
+const customWarn = customBudget.sections[1].text(context);
+assert.match(customWarn, /已过提醒线（10% 提醒 \/ 20% 收口）/);
+assert.match(customWarn, /10%–20% 内切都算合适，不必硬等 15%/);
+assert.match(customWarn, /到 20% 会强制收口/);
+customBudget.setService('tokenMeter', {
+  contextPressure: () => ({ pressureTokens: 130000, contextWindow: 500000 }),
+});
+assert.match(customBudget.sections[1].text(context), /已到硬停线（25%）/);
 
 // Handoff tool: registered lazily, writes the file, creates one Session, and is idempotent.
 const toolDefs = [];
@@ -410,6 +443,60 @@ assert.ok(!rolloverPrompts[0].content[0].text.includes('旧任务：伤害算法
 assert.equal(JSON.parse(fs.readFileSync(path.join(handoffDir, 'tasks', 'session-new-task-7.json'), 'utf8')).task,
   '新任务：计算五级辅助宝石的表格', 'the successor carry holds the new task');
 
+// Short acknowledgements, image-only messages and scheduled messages are not new tasks.
+const filterPrompts = [];
+setService('sessionController', {
+  async create() { return { sessionId: 'session-new-task-8' }; },
+  async prompt(request) { filterPrompts.push(request); return { accepted: true }; },
+});
+const userEvent = (content, source) => ({
+  type: 'user/message',
+  data: { role: 'user', content, ...(source === undefined ? {} : { source }) },
+});
+await handoff.execute({ completed: 'x', evidence: 'y', next: 'z' }, {
+  agent: {
+    session: {
+      id: 'session-task-8',
+      ownEvents() {
+        return [
+          userEvent([{ type: 'text', text: '真实任务：修 README 的配置示例' }], { kind: 'user' }),
+          userEvent([{ type: 'text', text: '继续' }], { kind: 'user' }),
+          userEvent([{ type: 'text', text: '好的，确认执行' }], { kind: 'user' }),
+          userEvent([{ type: 'image', data: 'x' }], { kind: 'user' }),
+          userEvent([{ type: 'text', text: '定时任务原文' }], { kind: 'schedule' }),
+          userEvent([{ type: 'text', text: '[SCHEDULE REMINDER]\nThis is a scheduled message from the user' }]),
+          userEvent([{ type: 'text', text: '[SCHEDULE REMINDER BATCH]\nThis is a scheduled message from the user' }]),
+          userEvent([{ type: 'text', text: '[SCHEDULE CHANGE]\nA scheduled task was changed.' }]),
+        ];
+      },
+    },
+  },
+});
+assert.match(filterPrompts[0].content[0].text, /## 当前任务（逐字）\n真实任务：修 README 的配置示例\n/,
+  'short acknowledgements, image-only messages and scheduled messages do not replace the task');
+
+// A short reply that is a real instruction still becomes the next task.
+const shortReplyPrompts = [];
+setService('sessionController', {
+  async create() { return { sessionId: 'session-new-task-9' }; },
+  async prompt(request) { shortReplyPrompts.push(request); return { accepted: true }; },
+});
+await handoff.execute({ completed: 'x', evidence: 'y', next: 'z' }, {
+  agent: {
+    session: {
+      id: 'session-task-9',
+      ownEvents() {
+        return [
+          userEvent([{ type: 'text', text: '旧任务：审查优化项' }], { kind: 'user' }),
+          userEvent([{ type: 'text', text: '2做' }], { kind: 'user' }),
+        ];
+      },
+    },
+  },
+});
+assert.match(shortReplyPrompts[0].content[0].text, /## 当前任务（逐字）\n2做\n/,
+  'a short but substantive instruction is not mistaken for a confirmation');
+
 // Wrapping up a Session (archive) deletes its carry; a live Session keeps its own.
 const archivedCarry = path.join(handoffDir, 'tasks', 'session-archived-1.json');
 fs.writeFileSync(archivedCarry, JSON.stringify({ task: '已收尾的任务', fromSessionId: 'x', createdAt: 'now' }));
@@ -487,14 +574,24 @@ assert.ok(!masterText.includes('secret-scope'), 'summary does not dump the full 
 assert.match(masterText, /工作区：5 个/);
 assert.match(masterText, /待回收任务：0/);
 
-// Pending dispatches are counted from files.
+// Pending dispatches follow dispatch.mjs: record.task_id locates the report and a
+// report counts as complete only with all four required section headings.
 const dispatchDir = path.join(masterDataDir, 'dispatch');
 fs.mkdirSync(dispatchDir, { recursive: true });
-fs.writeFileSync(path.join(dispatchDir, 'task-a.json'), '{}');
-fs.writeFileSync(path.join(dispatchDir, 'task-b.json'), '{}');
+const writeDispatch = (name, record) => fs.writeFileSync(path.join(dispatchDir, `${name}.json`), JSON.stringify(record));
+writeDispatch('task-a', { task_id: 'task-a' }); // report exists but has no required sections
+writeDispatch('task-b', { task_id: 'task-b' }); // report missing
+writeDispatch('task-c', { task_id: 'task-c' }); // complete report
+writeDispatch('task-d', { task_id: 'task-d' }); // report missing 证据
+writeDispatch('task-e', { task_id: 'task-e2' }); // report is located by record.task_id
+fs.writeFileSync(path.join(dispatchDir, 'broken.json'), '{');
+const fullReport = ['## 状态', 'ok', '## 改动', 'x', '## 证据', 'y', '## 未完成', 'z'].join('\n');
 fs.writeFileSync(path.join(dispatchDir, 'report-task-a.md'), '# report');
+fs.writeFileSync(path.join(dispatchDir, 'report-task-c.md'), fullReport);
+fs.writeFileSync(path.join(dispatchDir, 'report-task-d.md'), ['## 状态', 'ok', '## 改动', 'x', '## 未完成', 'z'].join('\n'));
+fs.writeFileSync(path.join(dispatchDir, 'report-task-e2.md'), fullReport);
 masterText = masterSection.text(masterContext);
-assert.match(masterText, /待回收任务：1/);
+assert.match(masterText, /待回收任务：3/, 'a missing report or a report lacking any of the four sections is still pending');
 
 // Missing and corrupt registries degrade to one warning, never crash.
 fs.rmSync(path.join(masterDataDir, 'workspaces.json'));

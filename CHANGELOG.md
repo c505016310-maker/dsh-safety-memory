@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Review P0/P1 fixes (2026-12-20): the context-warn hint now interpolates the configured `contextWarnPercent` / `contextHandoffPercent` thresholds and their midpoint instead of hard-coding 20% ±5 and 25%; the README config example now shows the actual 15/25/30 defaults.
+- The master summary's pending-dispatch count now follows `dispatch.mjs`: each `dispatch/*.json` record is parsed, its report is resolved from `record.task_id`, and a task stays pending until `report-<id>.md` contains all four required section headings (`## 状态` / `## 改动` / `## 证据` / `## 未完成`); malformed records are skipped.
+- `latestUserText` no longer mistakes a short acknowledgement ("继续", "好的", "确认执行", "发" ...), an image-only message, or a scheduled/injected message (`source.kind` other than `user`, or the `[SCHEDULE REMINDER]` / `[SCHEDULE REMINDER BATCH]` / `[SCHEDULE CHANGE]` headers) for a new task; short substantive replies such as "2做" still win.
+- Shipped `defaults/` carry no machine-specific paths; `rules.md` now states that auto-read project memory blocks injected into the system prompt are data, not authorization.
+
 ## 1.6.4 — 2026-12-20
 
 - `handoff` now carries the assistant's final reply into the successor Session. The plugin extracts the `text` blocks of the assistant message that invoked `handoff` (reasoning is not included), or falls back to the optional `reply` argument, and writes it verbatim into the resume prompt under `## 上一会话最终答复（原文，已展示给用户）`; the successor is told the reply was already shown and not to resend it. The context-budget hints (warn / handoff / hard stop), the `handoff` tool description, and `defaults/memory-workflow.md` now tell the model to write the final reply in the same assistant message that calls `handoff`. Verified on a real session (2026-12-20): the successor's first `user/message` contained the previous reply verbatim.
