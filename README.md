@@ -26,7 +26,7 @@ DSH 插件。它在每个模型请求的系统提示词里默认注入两段内�
 - **只读工作区**：插件只写 `$DSH_HOME/safety-memory/`；项目记忆文件由模型用 DSH 现有写工具创建，受当前 sandbox/approval 策略约束。
 - **交接后自动跟随（1.5）**：`handoff` 归档旧会话后，客户端半边若在 120 秒内看到「当前主视图的会话进入归档集 + 同一工作区里有刚加入的新会话」，会自动打开新会话，不再落到「没选工作区」的空白页。0.3.0 起改为监听 `ctx.workspaces.list` 的归档集变化（会话目录 `sessions.list` 不会因归档移除行）；只跟随主视图会话的归档，启动时已存在的会话不参与，子代理会话不参与，侧栏手动归档旧会话不会抢焦点。
 - **交接原文继承与收尾清理（1.6）**：`handoff` 把源会话**最近一条用户任务**逐字带进新会话（`handoffs/tasks/<newSessionId>.json`；`task` 参数可覆盖；本会话没有新用户消息时才沿用上一跳的 carry），所以链会随用户的新请求自动换任务，不会一直抱着最初那条任务；旧任务完成后只需在 `MEMO.md`/`LOG.md` 留一句「已完成：<旧任务>」。源会话交接或归档（含手工归档，监听 `workspace/session-archived`）后该 carry 文件自动删除，不随会话数累积。若 `task`、carry 或首条用户消息实际上是接力提示信封（以「继续这个工作目录的工作：」开头或含 `## 当前任务（逐字）`/`## 原始任务（逐字）`/`## 交接`），会先拆出其中的任务，避免旧任务嵌套进后续会话。归档旧会话改为在本轮 `turn/end` 后触发（`concludeTurn` 让旧会话正常结束），工具结果记为成功，不再出现 `Error: tool call aborted`。
-- **交接带答复（未发布，1.6.4 候选）**：上下文预算提醒/收口线/硬停线文案与 `handoff` 工具描述改为「先在同一条助手消息正文里写出给用户的最终答复全文，再调用 `handoff`」。插件从调用 `handoff` 的那条助手消息提取 `text` 正文（不含 reasoning），原样写入新会话首条接力提示的 `## 上一会话最终答复（原文，已展示给用户）` 段，并提示新会话不要整段重发；正文取不到时可用可选参数 `reply` 兜底。
+- **交接带答复（1.6.4）**：上下文预算提醒/收口线/硬停线文案与 `handoff` 工具描述改为「先在同一条助手消息正文里写出给用户的最终答复全文，再调用 `handoff`」。插件从调用 `handoff` 的那条助手消息提取 `text` 正文（不含 reasoning），原样写入新会话首条接力提示的 `## 上一会话最终答复（原文，已展示给用户）` 段，并提示新会话不要整段重发；正文取不到时可用可选参数 `reply` 兜底。
 
 ---
 
@@ -41,14 +41,14 @@ DSH 插件。它在每个模型请求的系统提示词里默认注入两段内�
 打开 **设置 → 插件**，选择从文件/URL 安装，填入 Release 的 `.tgz` 地址：
 
 ```text
-https://github.com/c505016310-maker/dsh-safety-memory/releases/download/v1.6.3/dsh-safety-memory-1.6.3.tgz
+https://github.com/c505016310-maker/dsh-safety-memory/releases/download/v1.6.4/dsh-safety-memory-1.6.4.tgz
 ```
 
 ### 方式二：命令行
 
 ```sh
 dsh plugin --profile <你的profile> add \
-  https://github.com/c505016310-maker/dsh-safety-memory/releases/download/v1.6.3/dsh-safety-memory-1.6.3.tgz
+  https://github.com/c505016310-maker/dsh-safety-memory/releases/download/v1.6.4/dsh-safety-memory-1.6.4.tgz
 ```
 
 把 `<你的profile>` 换成实际 profile（如 `web`）。Desktop 使用的 profile 由 Desktop 管理，优先用方式一。
@@ -59,7 +59,7 @@ dsh plugin --profile <你的profile> add \
 git clone https://github.com/c505016310-maker/dsh-safety-memory.git
 cd dsh-safety-memory
 pnpm pack --pack-destination dist
-dsh plugin --profile <你的profile> add ./dist/dsh-safety-memory-1.6.3.tgz
+dsh plugin --profile <你的profile> add ./dist/dsh-safety-memory-1.6.4.tgz
 ```
 
 安装后重启 DSH，或在 profile 的 `cordis.patch.yml` 里保存一次改动触发重载。

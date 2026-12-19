@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (1.6.4 candidate)
+## 1.6.4 — 2026-12-20
 
 - `handoff` now carries the assistant's final reply into the successor Session. The plugin extracts the `text` blocks of the assistant message that invoked `handoff` (reasoning is not included), or falls back to the optional `reply` argument, and writes it verbatim into the resume prompt under `## 上一会话最终答复（原文，已展示给用户）`; the successor is told the reply was already shown and not to resend it. The context-budget hints (warn / handoff / hard stop), the `handoff` tool description, and `defaults/memory-workflow.md` now tell the model to write the final reply in the same assistant message that calls `handoff`. Verified on a real session (2026-12-20): the successor's first `user/message` contained the previous reply verbatim.
 
