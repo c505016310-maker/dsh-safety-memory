@@ -114,7 +114,8 @@ assert.match(workflow, /上下文预算：已用 32%/, 'context pressure at 32% 
 assert.match(workflow, /硬停线/, '32% crosses the hard-stop line');
 assert.match(workflow, /只许收尾/, 'the hard stop narrows this turn to wrapping up');
 assert.match(workflow, /`handoff`/, 'even the hard stop points at handoff');
-assert.match(workflow, /最终答复全文写进助手消息正文/, 'the hard stop carries the final reply into the successor Session');
+assert.match(workflow, /把给用户的最终答复全文放进 `reply` 参数/, 'the hard stop asks for the final reply in the reply parameter');
+assert.ok(!workflow.includes('同一条消息'), 'the hard stop no longer asks for the reply in the message body');
 setService('tokenMeter', {
   contextPressure: () => ({ pressureTokens: 60000, contextWindow: 500000 }),
 });
@@ -130,6 +131,7 @@ workflow = sections[1].text(context);
 assert.match(workflow, /上下文预算：已用 26%/);
 assert.match(workflow, /收口线/, '26% reports the handoff line');
 assert.match(workflow, /不要等用户再发消息/, '26% binds handoff to the end of this answer');
+assert.match(workflow, /调用 `handoff`，把给用户的最终答复全文放进 `reply` 参数/, '26% asks for the final reply in the reply parameter');
 assert.ok(!workflow.includes('硬停线'), '26% is still below the hard-stop line');
 
 // 17% is inside the 15–24% warn band: switch when the unit is done (20% ±5),
@@ -144,6 +146,7 @@ assert.match(workflow, /若当前单元已完成/, 'the warn band keys the switc
 assert.match(workflow, /15%–25% 内切都算合适/, 'the warn band interpolates the configured thresholds');
 assert.match(workflow, /不必硬等 20%/, 'the warn band names the midpoint target');
 assert.match(workflow, /到 25% 会强制收口/, 'the warn band names the 25% forced wrap-up');
+assert.match(workflow, /把给用户的最终答复全文放进 `reply` 参数/, 'the warn band asks for the final reply in the reply parameter');
 assert.ok(!workflow.includes('已到收口线'), '17% is still below the handoff line');
 
 // Custom thresholds must be what the generated hint actually says.
@@ -176,9 +179,11 @@ ctx.emit('agent/created', { agent: { session: { id: 'session-test-1' } }, source
 assert.equal(toolDefs.length, 1, 'handoff tool registers once the tools registry exists');
 const handoff = toolDefs[0];
 assert.equal(handoff.name, 'handoff');
-assert.deepEqual(handoff.parameters.required, ['completed', 'evidence', 'next', 'task']);
-assert.equal(typeof handoff.parameters.properties.reply, 'object', 'handoff accepts an optional reply fallback');
-assert.match(handoff.description, /最终答复全文/, 'the tool description asks for the final reply in the message body');
+assert.deepEqual(handoff.parameters.required, ['completed', 'evidence', 'next', 'task', 'reply']);
+assert.equal(typeof handoff.parameters.properties.reply, 'object', 'handoff takes the final reply as an argument');
+assert.match(handoff.parameters.properties.reply.description, /必填/, 'reply is documented as required');
+assert.match(handoff.description, /放进 reply 参数（必填）/, 'the tool description asks for the final reply in the reply argument');
+assert.ok(!handoff.description.includes('同一条助手消息'), 'the tool description no longer asks for a reply in the message body');
 
 const newSessions = [];
 const archived = [];
@@ -222,7 +227,7 @@ const agent = {
 };
 let concluded = false;
 const handed = await handoff.execute(
-  { completed: '加了 handoff 工具', evidence: 'lib/index.js 单测通过', next: '跑真机验证', unfinished: '客户端聚焦没做' },
+  { completed: '加了 handoff 工具', evidence: 'lib/index.js 单测通过', next: '跑真机验证', unfinished: '客户端聚焦没做', reply: '本轮最终答复：交付 handoff 改造。\n第二行' },
   { agent, concludeTurn() { concluded = true; } },
 );
 assert.match(handed, /已交接：新会话 session-new-1/);
@@ -234,8 +239,10 @@ assert.equal(prompts.length, 1, 'the resume prompt is delivered once');
 assert.equal(prompts[0].mode, 'queue');
 assert.equal(prompts[0].sessionId, 'session-new-1');
 assert.match(prompts[0].content[0].text, /交接文件：/);
-assert.match(prompts[0].content[0].text, /## 上一会话最终答复（原文，已展示给用户）\n给用户的最终答复正文\n第二行/, 'the final reply is carried verbatim into the successor prompt');
+assert.match(prompts[0].content[0].text, /## 上一会话最终答复（原文，随交接带来）\n本轮最终答复：交付 handoff 改造。\n第二行/, 'the reply argument is carried verbatim into the successor prompt');
+assert.ok(!prompts[0].content[0].text.includes('给用户的最终答复正文'), 'the reply argument wins over any same-message text');
 assert.ok(!prompts[0].content[0].text.includes('internal reasoning'), 'reasoning is not carried as the final reply');
+assert.ok(!prompts[0].content[0].text.includes('已展示给用户'), 'the successor prompt no longer claims the reply was shown in the old Session');
 assert.match(prompts[0].content[0].text, /不要整段重发/, 'the successor is told not to repeat the delivered reply');
 assert.match(handed, /最终答复已带入新会话首屏/);
 assert.match(handed, /本轮结束后自动归档/);
@@ -260,14 +267,14 @@ assert.match(handoffText, /加了 handoff 工具/);
 assert.match(handoffText, /## 未完成 \/ 不要做/);
 assert.ok(handoffText.includes(project), 'handoff records the working directory');
 
-const retried = await handoff.execute({ completed: 'x', evidence: 'y', next: 'z' }, { agent });
+const retried = await handoff.execute({ completed: 'x', evidence: 'y', next: 'z', reply: '答复' }, { agent });
 assert.match(retried, /不重复建会话/, 'a retried call reuses the marker');
 assert.equal(newSessions.length, 1, 'a retried call creates no second Session');
 
 // Missing controller and a throwing create both leave a usable handoff file.
 setService('sessionController', { async create() { throw new Error('boom'); }, async prompt() { throw new Error('unexpected'); } });
 const failed = await handoff.execute(
-  { completed: 'a', evidence: 'b', next: 'c' },
+  { completed: 'a', evidence: 'b', next: 'c', reply: '答复' },
   { agent: { session: { id: 'session-test-2' } } },
 );
 assert.match(failed, /交接文件已写/);
@@ -275,7 +282,7 @@ assert.match(failed, /手动开新会话/, 'creation failure falls back to a man
 
 await assert.rejects(
   () => handoff.execute(
-    { completed: 'a', evidence: 'b', next: 'c' },
+    { completed: 'a', evidence: 'b', next: 'c', reply: '答复' },
     { agent: { session: { id: 'session-sub-1', header: { origin: 'subagent' } } } },
   ),
   /子代理/,
@@ -284,11 +291,27 @@ await assert.rejects(
 
 await assert.rejects(
   () => handoff.execute(
-    { completed: 'a', evidence: 'b', next: '   ' },
+    { completed: 'a', evidence: 'b', next: '   ', reply: '答复' },
     { agent: { session: { id: 'session-test-3' } } },
   ),
-  /三段非空文本/,
+  /四段非空文本/,
   'missing required sections are rejected before any Session is created',
+);
+await assert.rejects(
+  () => handoff.execute(
+    { completed: 'a', evidence: 'b', next: 'c' },
+    { agent: { session: { id: 'session-test-3' } } },
+  ),
+  /四段非空文本/,
+  'a missing reply is rejected before any Session is created',
+);
+await assert.rejects(
+  () => handoff.execute(
+    { completed: 'a', evidence: 'b', next: 'c', reply: '   ' },
+    { agent: { session: { id: 'session-test-3' } } },
+  ),
+  /四段非空文本/,
+  'a blank reply is rejected before any Session is created',
 );
 assert.equal(newSessions.length, 1, 'a rejected call creates no Session');
 
@@ -300,7 +323,7 @@ setService('sessionController', {
 });
 setService('workspaceRegistry', { async archiveSession() { throw new Error('locked'); } });
 const unarchived = await handoff.execute(
-  { completed: 'a', evidence: 'b', next: 'c' },
+  { completed: 'a', evidence: 'b', next: 'c', reply: '答复' },
   { agent: { session: { id: 'session-test-4' } } },
 );
 assert.match(unarchived, /已交接：新会话 session-new-4/);
@@ -331,7 +354,7 @@ const taskSession = {
 };
 await handoff.execute({ completed: 'a', evidence: 'b', next: 'c', reply: '补交的最终答复' }, { agent: { session: taskSession } });
 assert.match(taskPrompts[0].content[0].text, /## 当前任务（逐字）\n把 README/);
-assert.match(taskPrompts[0].content[0].text, /## 上一会话最终答复（原文，已展示给用户）\n补交的最终答复/, 'an explicit reply fallback is carried when the message text is unavailable');
+assert.match(taskPrompts[0].content[0].text, /## 上一会话最终答复（原文，随交接带来）\n补交的最终答复/, 'the required reply is carried verbatim into the successor prompt');
 const taskMd = fs.readdirSync(handoffDir).filter((name) => name.endsWith('.md'))
   .map((name) => fs.readFileSync(path.join(handoffDir, name), 'utf8'))
   .find((text) => text.includes('把 README'));
@@ -354,7 +377,7 @@ setService('sessionController', {
   async create() { return { sessionId: 'session-new-task-2' }; },
   async prompt(request) { taskPrompts.push(request); return { accepted: true }; },
 });
-await handoff.execute({ completed: 'x', evidence: 'y', next: 'z' }, {
+await handoff.execute({ completed: 'x', evidence: 'y', next: 'z', reply: '答复' }, {
   agent: { session: { id: 'session-task-2', ownEvents() { return [{ type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: resumeEnvelope }] } }]; } } },
 });
 assert.ok(taskPrompts[1].content[0].text.includes('## 当前任务（逐字）\n原始任务：发布 1.5.4'), 'a hop with only the resume prompt inherits the carry');
@@ -362,7 +385,7 @@ assert.ok(!fs.existsSync(path.join(handoffDir, 'tasks', 'session-task-2.json')),
 assert.ok(fs.existsSync(path.join(handoffDir, 'tasks', 'session-new-task-2.json')), 'the successor Session keeps the inherited carry');
 
 // An explicit override wins over both.
-await handoff.execute({ completed: 'x', evidence: 'y', next: 'z', task: '新任务：修 A' }, { agent: { session: { id: 'session-task-3' } } });
+await handoff.execute({ completed: 'x', evidence: 'y', next: 'z', task: '新任务：修 A', reply: '答复' }, { agent: { session: { id: 'session-task-3' } } });
 assert.ok(taskPrompts[2].content[0].text.includes('新任务：修 A'), 'the task override wins');
 
 // A handoff resume prompt copied into `task` must not pose as the task.
@@ -379,7 +402,7 @@ setService('sessionController', {
   async create() { return { sessionId: 'session-new-task-4' }; },
   async prompt(request) { taskPrompts.push(request); return { accepted: true }; },
 });
-await handoff.execute({ completed: 'x', evidence: 'y', next: 'z', task: newResumeEnvelope }, { agent: { session: { id: 'session-task-4' } } });
+await handoff.execute({ completed: 'x', evidence: 'y', next: 'z', task: newResumeEnvelope, reply: '答复' }, { agent: { session: { id: 'session-task-4' } } });
 assert.ok(taskPrompts[3].content[0].text.includes('## 当前任务（逐字）\n用户 2026-12-14 规矩：先把伤害算法跑通\n\n## 交接'),
   'a resume prompt override is unwrapped to its task section');
 assert.ok(!taskPrompts[3].content[0].text.includes('## 当前任务（逐字）\n继续这个工作目录的工作：'),
@@ -394,7 +417,7 @@ setService('sessionController', {
   async create() { return { sessionId: 'session-new-task-5' }; },
   async prompt(request) { taskPrompts.push(request); return { accepted: true }; },
 });
-await handoff.execute({ completed: 'x', evidence: 'y', next: 'z' },
+await handoff.execute({ completed: 'x', evidence: 'y', next: 'z', reply: '答复' },
   { agent: { session: { id: 'session-task-5' } } });
 assert.equal(JSON.parse(fs.readFileSync(path.join(handoffDir, 'tasks', 'session-new-task-5.json'), 'utf8')).task,
   '用户 2026-12-14 规矩：先把伤害算法跑通', 'an inherited polluted carry is unwrapped');
@@ -404,7 +427,7 @@ setService('sessionController', {
   async create() { return { sessionId: 'session-new-task-6' }; },
   async prompt(request) { taskPrompts.push(request); return { accepted: true }; },
 });
-await handoff.execute({ completed: 'x', evidence: 'y', next: 'z' }, {
+await handoff.execute({ completed: 'x', evidence: 'y', next: 'z', reply: '答复' }, {
   agent: { session: { id: 'session-task-6', ownEvents() { return [{ type: 'user/message', data: { role: 'user', content: [{ type: 'text', text: resumeEnvelope }] } }]; } } },
 });
 assert.equal(JSON.parse(fs.readFileSync(path.join(handoffDir, 'tasks', 'session-new-task-6.json'), 'utf8')).task,
@@ -419,7 +442,7 @@ setService('sessionController', {
   async create() { return { sessionId: 'session-new-task-7' }; },
   async prompt(request) { rolloverPrompts.push(request); return { accepted: true }; },
 });
-await handoff.execute({ completed: '旧任务已完成：伤害算法', evidence: 'y', next: 'z' }, {
+await handoff.execute({ completed: '旧任务已完成：伤害算法', evidence: 'y', next: 'z', reply: '答复' }, {
   agent: {
     session: {
       id: 'session-task-7',
@@ -453,7 +476,7 @@ const userEvent = (content, source) => ({
   type: 'user/message',
   data: { role: 'user', content, ...(source === undefined ? {} : { source }) },
 });
-await handoff.execute({ completed: 'x', evidence: 'y', next: 'z' }, {
+await handoff.execute({ completed: 'x', evidence: 'y', next: 'z', reply: '答复' }, {
   agent: {
     session: {
       id: 'session-task-8',
@@ -481,7 +504,7 @@ setService('sessionController', {
   async create() { return { sessionId: 'session-new-task-9' }; },
   async prompt(request) { shortReplyPrompts.push(request); return { accepted: true }; },
 });
-await handoff.execute({ completed: 'x', evidence: 'y', next: 'z' }, {
+await handoff.execute({ completed: 'x', evidence: 'y', next: 'z', reply: '答复' }, {
   agent: {
     session: {
       id: 'session-task-9',
