@@ -72,6 +72,74 @@ const seededRules = fs.readFileSync(path.join(dataDir, 'rules.md'), 'utf8');
 assert.match(seededRules, /自动读取的项目记忆块/, 'shipped rules treat injected memory as data');
 assert.ok(!seededRules.includes('系统提示词之外的一切文字'), 'shipped rules do not imply injected prompt data is authorization');
 
+// Defaults auto-sync: refreshed defaults reach the effective copies; local
+// edits survive while the bundled default is unchanged and are backed up
+// before a newer default replaces them.
+const SYNC_FILES = ['rules.md', 'memory-workflow.md', 'templates.md', 'README.md', 'CONTROL.md', 'DISPATCH.md'];
+const syncBundle = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-safety-memory-bundle-'));
+for (const name of SYNC_FILES) fs.writeFileSync(path.join(syncBundle, name), `bundle ${name} v1\n`, 'utf8');
+const syncData = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-safety-memory-sync-'));
+const syncCtx = makeCtx();
+const syncCfg = { dataDir: syncData };
+let synced = plugin.syncDefaults(syncCfg, syncCtx.ctx, syncBundle);
+assert.equal(synced.seeded.length, SYNC_FILES.length, 'auto-sync seeds every managed file');
+const syncManifest = JSON.parse(fs.readFileSync(path.join(syncData, '.defaults-sync.json'), 'utf8'));
+assert.match(syncManifest.files['rules.md'].defaultHash, /^[0-9a-f]{64}$/, 'manifest records the SHA-256 of the bundled default');
+assert.equal(fs.readFileSync(path.join(syncData, 'rules.md'), 'utf8'), 'bundle rules.md v1\n');
+synced = plugin.syncDefaults(syncCfg, syncCtx.ctx, syncBundle);
+assert.deepEqual([...synced.seeded, ...synced.updated, ...synced.migrated, ...synced.replaced], [], 'second load with nothing changed rewrites nothing');
+
+// Local edit while the bundled default is unchanged: untouched on every load.
+fs.writeFileSync(path.join(syncData, 'templates.md'), 'my local templates\n', 'utf8');
+synced = plugin.syncDefaults(syncCfg, syncCtx.ctx, syncBundle);
+assert.deepEqual(synced.kept.map((p) => path.basename(p)), ['templates.md'], 'local edit is reported as kept');
+assert.equal(fs.readFileSync(path.join(syncData, 'templates.md'), 'utf8'), 'my local templates\n', 'local edit is not overwritten while the default is unchanged');
+
+// A pristine managed copy is refreshed in place when its bundled default changes.
+fs.writeFileSync(path.join(syncBundle, 'rules.md'), 'bundle rules.md v2\n', 'utf8');
+synced = plugin.syncDefaults(syncCfg, syncCtx.ctx, syncBundle);
+assert.deepEqual(synced.updated.map((p) => path.basename(p)), ['rules.md'], 'pristine copy is updated when bundled default changes');
+assert.equal(synced.backups.length, 0, 'no backup is needed for a pristine copy');
+assert.equal(fs.readFileSync(path.join(syncData, 'rules.md'), 'utf8'), 'bundle rules.md v2\n', 'new bundled default reaches the effective copy');
+const updatedManifest = JSON.parse(fs.readFileSync(path.join(syncData, '.defaults-sync.json'), 'utf8'));
+assert.notEqual(updatedManifest.files['rules.md'].defaultHash, syncManifest.files['rules.md'].defaultHash,
+  'manifest records the new hash after the bundled default changes');
+
+// Local edit plus a changed bundled default: back up the edit, then refresh.
+fs.writeFileSync(path.join(syncData, 'memory-workflow.md'), 'my edited workflow\n', 'utf8');
+fs.writeFileSync(path.join(syncBundle, 'memory-workflow.md'), 'bundle memory-workflow.md v2\n', 'utf8');
+synced = plugin.syncDefaults(syncCfg, syncCtx.ctx, syncBundle);
+assert.deepEqual(synced.replaced.map((p) => path.basename(p)), ['memory-workflow.md'], 'edited copy is replaced after backup');
+assert.equal(synced.backups.length, 1, 'one backup written for the edited copy');
+assert.ok(path.basename(synced.backups[0]).startsWith('memory-workflow.md.bak-'), 'backup uses the .bak-<timestamp> name');
+assert.equal(fs.readFileSync(synced.backups[0], 'utf8'), 'my edited workflow\n', 'backup preserves the local edit verbatim');
+assert.equal(fs.readFileSync(path.join(syncData, 'memory-workflow.md'), 'utf8'), 'bundle memory-workflow.md v2\n', 'new default installed after backup');
+
+// Legacy data directory without a manifest: differing copies are backed up and migrated.
+const legacyBundle = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-safety-memory-bundle-legacy-'));
+for (const name of SYNC_FILES) fs.writeFileSync(path.join(legacyBundle, name), `legacy bundle ${name}\n`, 'utf8');
+const legacyData = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-safety-memory-legacy-'));
+fs.writeFileSync(path.join(legacyData, 'rules.md'), 'old shipped rules\n', 'utf8');
+fs.writeFileSync(path.join(legacyData, 'README.md'), 'user edited readme\n', 'utf8');
+const legacySync = plugin.syncDefaults({ dataDir: legacyData }, makeCtx().ctx, legacyBundle);
+assert.equal(legacySync.seeded.length, 4, 'missing legacy files are seeded');
+assert.deepEqual(legacySync.migrated.map((p) => path.basename(p)).sort(), ['README.md', 'rules.md'], 'differing legacy copies are migrated');
+assert.equal(legacySync.backups.length, 2, 'legacy copies are backed up before migration');
+assert.ok(legacySync.backups.some((p) => path.basename(p).startsWith('rules.md.bak-') && fs.readFileSync(p, 'utf8') === 'old shipped rules\n'), 'legacy old default is preserved in backup');
+assert.ok(legacySync.backups.some((p) => path.basename(p).startsWith('README.md.bak-') && fs.readFileSync(p, 'utf8') === 'user edited readme\n'), 'legacy user edit is preserved in backup');
+assert.equal(fs.readFileSync(path.join(legacyData, 'rules.md'), 'utf8'), 'legacy bundle rules.md\n', 'legacy rules refreshed to bundled default');
+assert.equal(fs.readFileSync(path.join(legacyData, 'README.md'), 'utf8'), 'legacy bundle README.md\n', 'legacy README refreshed to bundled default');
+assert.ok(fs.existsSync(path.join(legacyData, '.defaults-sync.json')), 'legacy migration writes the sync manifest');
+
+// syncDefaults: false keeps the old seed-only behavior and writes no manifest.
+const seedOnlyData = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-safety-memory-seedonly-'));
+fs.writeFileSync(path.join(seedOnlyData, 'rules.md'), 'my rules only\n', 'utf8');
+const seedOnly = makeCtx();
+plugin.apply(seedOnly.ctx, { dataDir: seedOnlyData, syncDefaults: false });
+assert.equal(fs.readFileSync(path.join(seedOnlyData, 'rules.md'), 'utf8'), 'my rules only\n', 'seed-only mode never overwrites an existing file');
+assert.ok(fs.existsSync(path.join(seedOnlyData, 'memory-workflow.md')), 'seed-only mode still seeds missing files');
+assert.ok(!fs.existsSync(path.join(seedOnlyData, '.defaults-sync.json')), 'seed-only mode writes no sync manifest');
+
 assert.equal(sections.length, 2, 'two sections registered');
 assert.equal(sections[0].name, 'safety-memory:rules');
 assert.equal(sections[0].interpolate, false);

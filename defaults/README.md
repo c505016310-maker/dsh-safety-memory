@@ -10,6 +10,7 @@
 | `CONTROL.md` | 主控端协议（人读）；P1 默认关，只在 `masterEnabled: true` 时按它读注册表 | 保存后下一次读取 |
 | `DISPATCH.md` | 跨工作区派发协议（人读，P2）；建单/回报模板与约束 | 保存后下一次读取 |
 | `workspaces.json` | 主控端工作区注册表（机器读）；不自动创建，缺失/损坏时摘要给一行警告 | 开启主控后每个请求 |
+| `.defaults-sync.json` | 自动同步清单（机器读，插件维护）：记录上次同步的默认文件哈希，别手改 | 插件加载时 |
 
 `memory-workflow.md` 里的 `__TEMPLATES_PATH__` 会被替换成 `templates.md` 的绝对路径，可以保留，也可以删掉。
 
@@ -26,7 +27,9 @@
 - `rules.md` 保持每条规则「可判定、可执行、可触发停止」；不要写成愿望清单。
 - `memory-workflow.md` 只负责「怎么建记忆、怎么收口」，不负责具体项目怎么做。
 - 两处都避免重复同一事实；需要引用时写路径，不要复述。
-- 插件只读取本目录，不会改写这些文件（首次安装时除外：文件不存在才写入默认内容；`workspaces.json` 永远不自动创建）。
+- 插件默认**自动同步**本目录的策略/模板文件（`syncDefaults: true`）：插件加载或升级时，按 `.defaults-sync.json` 里的 SHA-256 哈希对比包内 `defaults/`——包内默认变了就自动更新这里的生效副本；包内默认没变时不动你在这里的修改。
+- 如果这里的文件被你本地改过、而包内默认又变了（或从旧版本首次升级、没有同步清单），插件会先把旧内容备份为同目录的 `<文件名>.bak-<UTC 时间>`，再写入新默认。没有命中自动同步的文件不会被动；`workspaces.json` 永远不自动创建或改写。
+- 想回到旧行为（只在文件缺失时写入默认，不自动更新）：在 profile 配置里设 `syncDefaults: false`。
 - 想换位置：在 profile 的 `cordis.patch.yml` 里配置 `dataDir` / `rulesPath` / `workflowPath` / `templatesPath` / `workspacesPath`。
 
 ## 来源

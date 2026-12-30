@@ -91,8 +91,9 @@ dsh plugin --profile <你的profile> add ./dist/dsh-safety-memory-1.6.4.tgz
 | `workspaces.json` | 否 | 主控端工作区注册表（机器读）；不自动创建，缺失/损坏时摘要给一行警告 |
 | `README.md` | 否 | 数据目录的编辑说明 |
 | `.seen-sessions.json` | 否 | 已见过的会话 id |
+| `.defaults-sync.json` | 否 | 默认文件自动同步清单（上次同步的 SHA-256 哈希，插件维护） |
 
-首次加载时如果文件不存在，插件从包内 `defaults/` 复制；**已存在的文件永不覆盖**。
+插件默认**自动同步**数据目录里的策略/模板文件（`syncDefaults: true`）：加载或升级时按 `.defaults-sync.json` 的 SHA-256 哈希对比包内 `defaults/`——文件缺失就写入；包内默认变了就自动更新生效副本；包内默认没变时保留你的本地修改。本地改过的文件遇到默认变更（或从旧版本首次升级、还没有同步清单）时，先备份为同目录 `<文件名>.bak-<UTC 时间>` 再覆盖。`workspaces.json` 不参与同步；`syncDefaults: false` 退回「只在文件缺失时写入、已有文件不覆盖」。
 
 `memory-workflow.md` 里的 `__TEMPLATES_PATH__` 会被替换成 `templates.md` 的绝对路径。
 
@@ -128,6 +129,7 @@ MEMO 超过 40 行或 2KB 时，收工清单要求把细节移出去，MEMO 只�
     injectRules: true
     injectWorkflow: true
     persistSeen: true
+    syncDefaults: true
     autoReadMemory: true
     masterEnabled: false
     workspacesPath: "workspaces.json"
@@ -167,6 +169,7 @@ MEMO 超过 40 行或 2KB 时，收工清单要求把细节移出去，MEMO 只�
 | `enabled` | `true` | 总开关 |
 | `injectRules` | `true` | 注入安全守则 |
 | `injectWorkflow` | `true` | 注入记忆工作流 |
+| `syncDefaults` | `true` | 自动同步包内 `defaults/` 到数据目录的生效副本；本地改过的文件在默认变更前先备份为 `.bak-<时间>`；`false` = 只在文件缺失时写入、已有文件不覆盖 |
 | `autoReadMemory` | `true` | 自动读取工作目录的 `MEMO.md` |
 | `autoReadFiles` | `["MEMO.md"]` | 要自动读取的文件；相对路径按工作目录解析 |
 | `memoryReadMaxBytes` | `49152` | 单个自动读取文件的上限 |
@@ -198,7 +201,7 @@ P1 只做「协议 + 摘要」，不注册新工具、不自动派发：
 - 摘要只含：工作区数量、每个工作区的 `id` / `role` / 状态 / 下一步 / 阻塞、待回收任务数。`writeScope`、`allowedTools` 和注册表全表不注入；插件也不预读各工作区的 `MEMO.md`。
 - 注册表不存在、JSON 损坏或条目缺 `id`：摘要只加一行警告，插件不崩，规则与记忆注入不受影响。
 - 关闭时（默认）不读取注册表，注入内容与 P1 前逐字一致。
-- 协议、字段表、派发/回报格式、备份与回滚见 `$DSH_HOME/safety-memory/CONTROL.md`（首次安装自动生成，已存在则不覆盖）。
+- 协议、字段表、派发/回报格式、备份与回滚见 `$DSH_HOME/safety-memory/CONTROL.md`（随默认文件自动同步；`syncDefaults: false` 时只在缺失时生成）。
 
 开启示例：
 
@@ -227,7 +230,7 @@ node dispatch.mjs check --data-dir <数据目录> --id <task-id>
 - `create` 校验注册表与写作用域，写 `dispatch/<task-id>.json`，打印可直接交给 `subagent` 的提示词；不会自己派发。
 - 同一工作区只允许一个 `open` 记录；`write_scope` 必须是相对路径、不能含 `..`。
 - 子代理只写目标工作区；报告 `dispatch/report-<id>.md` 必须含 `## 状态` / `## 改动` / `## 证据` / `## 未完成`，否则 `check` 非零退出。
-- 协议与回滚见 `$DSH_HOME/safety-memory/DISPATCH.md`（升级后首次加载 seed，已存在不覆盖）。
+- 协议与回滚见 `$DSH_HOME/safety-memory/DISPATCH.md`（随默认文件自动同步；`syncDefaults: false` 时只在缺失时生成）。
 - 端到端验证：派发到 B 后 A 无 diff；详见 `RUNBOOK.md`。
 
 ---
@@ -268,7 +271,7 @@ pnpm pack --pack-destination dist
 
 ```text
 lib/           插件入口（Cordis name / inject / apply）
-defaults/      首次加载时复制的默认策略与模板
+defaults/      首次加载复制、并自动同步到数据目录的默认策略与模板
 assets/        图标
 test/          假 ctx 单元测试
 preview.mjs    本地预览渲染结果
@@ -282,7 +285,7 @@ cordis.patch.yml  bundle patch
 
 ## 兼容性
 
-- DSH：`^0.3.0-rc.1`（0.2.x 请用 1.5.2）
+- DSH：不声明 `engines.dsh` 版本上限，任何客户端版本都会尝试加载（已在 `0.4.0-rc.2` 实测；`0.3.0-rc.1` 起可用，0.2.x 请用 1.5.2）
 - Node：`>=20`
 
 ---
