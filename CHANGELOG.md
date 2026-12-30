@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.6.5 — 2026-12-30
 
 - DSH 0.4 compatibility (2026-12-30): the manifest no longer pins `engines.dsh` to `^0.3.0-rc.1`. DSH 0.4.0-rc.2 therefore accepts the plugin again without a version exemption; the host and client surfaces the plugin uses (`systemPrompt.section`, `tools.register`, `sessionController.create/prompt`, `workspaceRegistry`, `tokenMeter.contextPressure`, the workspace-follow client store) were checked against the running 0.4.0-rc.2 build and remain compatible.
 - Defaults auto-sync (2026-12-30): `syncDefaults` (default `true`) keeps the managed policy and template copies under the data directory in sync with the bundled `defaults/` on plugin load or upgrade, tracked by SHA-256 hashes in `.defaults-sync.json`. When a bundled default changes, a pristine managed copy is refreshed in place; a locally edited copy (or a legacy copy found without a sync manifest) is first backed up as `<name>.bak-<UTC timestamp>` and then refreshed. While a bundled default is unchanged, local edits are left alone. `syncDefaults: false` restores the old seed-only behavior; `workspaces.json` is never synced.
